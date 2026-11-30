@@ -87,13 +87,20 @@ async function mapWithConcurrency<T, R>(items: T[], mapper: (item: T) => Promise
   return results;
 }
 
+export type UnassignedReportGroup = {
+  tanggal: string | null;
+  kegiatan: string;
+  pic: string;
+  images: string[];
+};
+
 export async function collectProjectPdfPhotos({
   taskIds,
   getTaskPhotos,
   reports,
 }: CollectProjectPdfPhotosOptions): Promise<{
   taskPhotos: Record<string, string[]>;
-  unassignedPhotos: string[];
+  unassignedReports: UnassignedReportGroup[];
 }> {
   const orderedTaskIds = taskIds.map(String);
   const taskOrder = new Map(orderedTaskIds.map((taskId, index) => [taskId, index]));
@@ -106,13 +113,15 @@ export async function collectProjectPdfPhotos({
       }
     }),
   );
-  const candidates: { taskId: string | null; path: string }[] = [];
+  // reportIndex dicatat per kandidat supaya foto yang tidak nyambung ke task mana pun
+  // tetap bisa dikelompokkan kembali ke laporan PIC asalnya (bukan jadi tumpukan foto polos).
+  const candidates: { taskId: string | null; reportIndex: number | null; path: string }[] = [];
   orderedTaskIds.forEach((taskId, index) => {
     directPhotos[index].forEach((photo) => {
-      if (photo.file_path) candidates.push({ taskId, path: photo.file_path });
+      if (photo.file_path) candidates.push({ taskId, reportIndex: null, path: photo.file_path });
     });
   });
-  reports.forEach((report) => {
+  reports.forEach((report, reportIndex) => {
     const linkedTaskIds = [
       ...(report.tasks ?? []).map((task) => String(task.id)),
       ...(report.task_id ? [String(report.task_id)] : []),
@@ -121,7 +130,7 @@ export async function collectProjectPdfPhotos({
       .filter((taskId) => taskOrder.has(taskId))
       .sort((left, right) => taskOrder.get(left)! - taskOrder.get(right)!)[0] ?? null;
     (report.images ?? []).forEach((path) => {
-      if (path) candidates.push({ taskId: targetTaskId, path });
+      if (path) candidates.push({ taskId: targetTaskId, reportIndex, path });
     });
   });
 
@@ -134,15 +143,33 @@ export async function collectProjectPdfPhotos({
   });
   const prepared = await mapWithConcurrency(uniquePathCandidates, ({ path }) => preparePhoto(path));
   const taskPhotos: Record<string, string[]> = Object.fromEntries(orderedTaskIds.map((taskId) => [taskId, []]));
-  const unassignedPhotos: string[] = [];
+  const unassignedByReport = new Map<number, string[]>();
   const seenHashes = new Set<string>();
   prepared.forEach((photo, index) => {
     if (!photo) return;
     if (photo.hash && seenHashes.has(photo.hash)) return;
     if (photo.hash) seenHashes.add(photo.hash);
-    const targetTaskId = uniquePathCandidates[index].taskId;
-    if (targetTaskId && taskPhotos[targetTaskId]) taskPhotos[targetTaskId].push(photo.dataUrl);
-    else unassignedPhotos.push(photo.dataUrl);
+    const candidate = uniquePathCandidates[index];
+    if (candidate.taskId && taskPhotos[candidate.taskId]) {
+      taskPhotos[candidate.taskId].push(photo.dataUrl);
+    } else if (candidate.reportIndex !== null) {
+      const list = unassignedByReport.get(candidate.reportIndex) ?? [];
+      list.push(photo.dataUrl);
+      unassignedByReport.set(candidate.reportIndex, list);
+    }
   });
-  return { taskPhotos, unassignedPhotos };
+
+  const unassignedReports: UnassignedReportGroup[] = Array.from(unassignedByReport.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([reportIndex, images]) => {
+      const report = reports[reportIndex];
+      return {
+        tanggal: report.tanggal ?? null,
+        kegiatan: report.kegiatan ?? "",
+        pic: report.user?.name ?? "PIC",
+        images,
+      };
+    });
+
+  return { taskPhotos, unassignedReports };
 }

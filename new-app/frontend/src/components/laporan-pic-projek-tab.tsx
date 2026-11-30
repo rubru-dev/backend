@@ -12,7 +12,7 @@ import { User, Calendar, ImageOff, Images, Check, X, FileDown, Loader2, Trash2 }
 import { storageUrl } from "@/lib/storage-url";
 import { useAuthStore } from "@/store/authStore";
 import { getLogoBase64 } from "@/lib/get-logo";
-import { LaporanPicPdf, type PdfReport } from "@/components/laporan-pic-pdf";
+import { LaporanPicPdf, type PdfReport, type PdfReportGroup } from "@/components/laporan-pic-pdf";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -205,13 +205,32 @@ export function LaporanPicProjekTab({
     setIsDownloadingPdf(true);
     setPdfProgress({ done: 0, total: 0 });
     try {
-      const allReports = await laporanPicApi.listByProject(projectType, projectId);
+      const [allReports, terminOptions] = await Promise.all([
+        laporanPicApi.listByProject(projectType, projectId),
+        laporanPicApi.terminOptions(projectType, String(projectId)),
+      ]);
       const totalImages = allReports.reduce((count, report) => count + (report.images?.length ?? 0), 0);
       setPdfProgress({ done: 0, total: totalImages });
 
+      // Urutkan Termin 1 → 2 → dst (sesuai urutan termin di projek), "Tanpa Termin" di
+      // akhir — bukan sekadar urutan laporan dibuat seperti sebelumnya.
+      const terminOrder = new Map(terminOptions.map((t) => [t.id, t.urutan]));
+      const terminLabel = new Map(terminOptions.map((t) => [t.id, t.nama || `Termin ${t.urutan}`]));
+      const NO_TERMIN_ORDER = Number.MAX_SAFE_INTEGER;
+      const orderOf = (report: (typeof allReports)[number]) =>
+        report.termin_id ? (terminOrder.get(report.termin_id) ?? NO_TERMIN_ORDER) : NO_TERMIN_ORDER;
+      const sortedReports = [...allReports].sort((a, b) => {
+        const diff = orderOf(a) - orderOf(b);
+        if (diff !== 0) return diff;
+        return new Date(a.tanggal).getTime() - new Date(b.tanggal).getTime();
+      });
+
       let completedImages = 0;
       const preparedReports: PdfReport[] = [];
-      for (const report of allReports) {
+      // Dikelompokkan sambil jalan — aman karena sortedReports sudah terurut per Termin,
+      // jadi laporan dari Termin yang sama pasti berdampingan (tinggal cek grup terakhir).
+      const groups: PdfReportGroup[] = [];
+      for (const report of sortedReports) {
         const images: string[] = [];
         // Diproses berurutan supaya banyak foto resolusi tinggi tidak memenuhi
         // memori browser secara bersamaan sebelum PDF dirender.
@@ -223,17 +242,22 @@ export function LaporanPicProjekTab({
         const taskNames = (report.tasks?.length
           ? report.tasks.map((task) => task.nama).filter(Boolean)
           : [report.pekerjaan_nama].filter(Boolean)) as string[];
-        preparedReports.push({
+        const preparedReport: PdfReport = {
           tanggal: report.tanggal ? format(new Date(report.tanggal), "d MMMM yyyy", { locale: idLocale }) : "-",
           project_type: report.project_type,
           project_nama: report.project_nama || `Projek ${projectType}`,
-          termin_nama: report.termin_nama,
           pekerjaan_nama: taskNames.join(", ") || "Tanpa pekerjaan",
           pic_name: report.user?.name || "PIC",
           kegiatan: report.kegiatan,
           kendala: report.kendala,
           images,
-        });
+        };
+        preparedReports.push(preparedReport);
+
+        const label = report.termin_id ? (terminLabel.get(report.termin_id) ?? "Tanpa Termin") : "Tanpa Termin";
+        const lastGroup = groups[groups.length - 1];
+        if (lastGroup && lastGroup.termin_nama === label) lastGroup.reports.push(preparedReport);
+        else groups.push({ termin_nama: label, reports: [preparedReport] });
       }
 
       const reportDates = allReports
@@ -249,7 +273,7 @@ export function LaporanPicProjekTab({
       const logo = await getLogoBase64();
       const blob = await pdf(
         <LaporanPicPdf
-          reports={preparedReports}
+          groups={groups}
           logo={logo}
           meta={{
             periode,

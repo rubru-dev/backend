@@ -25,7 +25,20 @@ export type PdfReport = {
   images: string[]; // base64 data URLs
 };
 
+// Laporan dikelompokkan per Termin (urut Termin 1 → 2 → dst, "Tanpa Termin" di akhir)
+// supaya PDF tidak lagi berupa daftar datar tanpa konteks urutan pekerjaan.
+export type PdfReportGroup = { termin_nama: string; reports: PdfReport[] };
+
 export type PdfMeta = { periode: string; projek: string; total: number; dicetak: string };
+
+// react-pdf tidak andal memecah halaman untuk View flexWrap:"wrap" yang panjang —
+// foto dipecah manual jadi baris tetap (lihat juga projek-pdf.tsx).
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+const PHOTOS_PER_ROW = 6;
 
 const s = StyleSheet.create({
   page: { padding: 32, fontSize: 9.5, color: DARK, backgroundColor: "#ffffff" },
@@ -50,6 +63,12 @@ const s = StyleSheet.create({
   fLabel: { fontSize: 7, color: ORANGE, fontWeight: "bold", width: 55 },
   fValue: { fontSize: 8.5, color: DARK, fontWeight: "bold", flex: 1 },
 
+  sectionHeader: {
+    backgroundColor: ORANGE, borderRadius: 4, paddingVertical: 5, paddingHorizontal: 10,
+    marginBottom: 8, marginTop: 4,
+  },
+  sectionTitle: { fontSize: 9.5, fontWeight: "bold", color: "white" },
+
   card: { borderWidth: 1, borderColor: "#e7e5e4", borderRadius: 6, marginBottom: 10, overflow: "hidden" },
   cardHead: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
@@ -62,7 +81,7 @@ const s = StyleSheet.create({
   secLabel: { fontSize: 6.5, color: GRAY, fontWeight: "bold", textTransform: "uppercase", marginBottom: 2 },
   kegiatan: { fontSize: 9, color: DARK, lineHeight: 1.4 },
   kendala: { fontSize: 8, color: AMBER_TX, backgroundColor: AMBER_BG, borderRadius: 3, padding: 5, marginTop: 6 },
-  photoGrid: { flexDirection: "row", flexWrap: "wrap", marginTop: 7 },
+  photoRow: { flexDirection: "row", marginTop: 7 },
   photo: { width: 96, height: 72, objectFit: "cover", borderRadius: 3, marginRight: 5, marginBottom: 5, borderWidth: 1, borderColor: "#e7e5e4" },
 
   empty: { textAlign: "center", color: GRAY, fontSize: 10, marginTop: 40 },
@@ -74,7 +93,36 @@ const s = StyleSheet.create({
   footerTx: { fontSize: 7, color: GRAY },
 });
 
-export function LaporanPicPdf({ reports, logo, meta }: { reports: PdfReport[]; logo: string; meta: PdfMeta }) {
+function ReportCard({ r }: { r: PdfReport }) {
+  return (
+    <View style={s.card}>
+      <View style={s.cardHead}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={s.badge}>{r.project_type === "interior" ? "INTERIOR" : "SIPIL"}</Text>
+          <Text style={{ ...s.headDate, marginLeft: 6 }}>{r.project_nama}</Text>
+        </View>
+        <View style={{ alignItems: "flex-end" }}>
+          <Text style={s.headDate}>{r.tanggal}</Text>
+          <Text style={s.headPic}>PIC: {r.pic_name}</Text>
+        </View>
+      </View>
+      <View style={s.cardBody}>
+        <Text style={s.secLabel}>Kegiatan</Text>
+        {r.pekerjaan_nama && <Text style={{ fontSize: 8, color: DARK, marginBottom: 3 }}>{r.pekerjaan_nama}</Text>}
+        <Text style={s.kegiatan}>{r.kegiatan}</Text>
+        {r.kendala ? <Text style={s.kendala}>Kendala: {r.kendala}</Text> : null}
+        {r.images.length > 0 &&
+          chunk(r.images, PHOTOS_PER_ROW).map((row, ri) => (
+            <View key={ri} style={s.photoRow} wrap={false}>
+              {row.map((src, j) => <Image key={j} src={src} style={s.photo} />)}
+            </View>
+          ))}
+      </View>
+    </View>
+  );
+}
+
+export function LaporanPicPdf({ groups, logo, meta }: { groups: PdfReportGroup[]; logo: string; meta: PdfMeta }) {
   return (
     <Document>
       <Page size="A4" style={s.page}>
@@ -102,32 +150,15 @@ export function LaporanPicPdf({ reports, logo, meta }: { reports: PdfReport[]; l
           <View style={s.fItem}><Text style={s.fLabel}>Dicetak</Text><Text style={s.fValue}>{meta.dicetak}</Text></View>
         </View>
 
-        {reports.length === 0 ? (
+        {groups.length === 0 ? (
           <Text style={s.empty}>Tidak ada laporan pada filter yang dipilih.</Text>
         ) : (
-          reports.map((r, i) => (
-            <View key={i} style={s.card}>
-              <View style={s.cardHead}>
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Text style={s.badge}>{r.project_type === "interior" ? "INTERIOR" : "SIPIL"}</Text>
-                  <Text style={{ ...s.headDate, marginLeft: 6 }}>{r.project_nama}</Text>
-                </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <Text style={s.headDate}>{r.tanggal}</Text>
-                  <Text style={s.headPic}>PIC: {r.pic_name}</Text>
-                </View>
+          groups.map((group, gi) => (
+            <View key={gi}>
+              <View style={s.sectionHeader} wrap={false}>
+                <Text style={s.sectionTitle}>{group.termin_nama}</Text>
               </View>
-              <View style={s.cardBody}>
-                <Text style={s.secLabel}>Kegiatan</Text>
-                {(r.termin_nama || r.pekerjaan_nama) && <Text style={{ fontSize: 8, color: DARK, marginBottom: 3 }}>{r.termin_nama || "Tanpa termin"} · {r.pekerjaan_nama || "Tanpa pekerjaan"}</Text>}
-                <Text style={s.kegiatan}>{r.kegiatan}</Text>
-                {r.kendala ? <Text style={s.kendala}>Kendala: {r.kendala}</Text> : null}
-                {r.images.length > 0 && (
-                  <View style={s.photoGrid}>
-                    {r.images.map((src, j) => <Image key={j} src={src} style={s.photo} />)}
-                  </View>
-                )}
-              </View>
+              {group.reports.map((r, i) => <ReportCard key={i} r={r} />)}
             </View>
           ))
         )}

@@ -1127,7 +1127,7 @@ export default function ProyekSipilDetailPage() {
       const logoUrl = await getLogoBase64();
       const taskIds = detail.termins.flatMap((termin) => termin.tasks.map((task) => task.id));
       const reports = await laporanPicApi.listByProject("sipil", detail.id);
-      const { taskPhotos, unassignedPhotos } = await collectProjectPdfPhotos({
+      const { taskPhotos, unassignedReports } = await collectProjectPdfPhotos({
         taskIds,
         getTaskPhotos: (taskId) => sipilApi.getTaskFotos(taskId),
         reports,
@@ -1138,12 +1138,21 @@ export default function ProyekSipilDetailPage() {
         tanggal_selesai: t.tanggal_selesai ?? null,
         tasks: (t.tasks ?? []).map((tk) => ({ nama_pekerjaan: tk.nama_pekerjaan ?? "—", tanggal_mulai: tk.tanggal_mulai ?? null, tanggal_selesai: tk.tanggal_selesai ?? null, pic: tk.pic?.nama ?? "—", status: tk.status ?? "Belum Mulai", fotos: taskPhotos[tk.id] || [] })),
       }));
-      if (unassignedPhotos.length > 0) {
+      if (unassignedReports.length > 0) {
         pdfTermins.push({
           nama: "Dokumentasi Lainnya",
           tanggal_mulai: null,
           tanggal_selesai: null,
-          tasks: [{ nama_pekerjaan: "Dokumentasi Lainnya", tanggal_mulai: null, tanggal_selesai: null, pic: "—", status: "Belum Mulai", fotos: unassignedPhotos }],
+          // Satu baris per laporan PIC asalnya (bukan satu baris raksasa berisi semua
+          // foto tanpa konteks) — supaya tetap jelas foto itu dari laporan tanggal/kegiatan apa.
+          tasks: unassignedReports.map((r) => ({
+            nama_pekerjaan: r.kegiatan ? (r.kegiatan.length > 140 ? `${r.kegiatan.slice(0, 140)}…` : r.kegiatan) : "Dokumentasi",
+            tanggal_mulai: r.tanggal,
+            tanggal_selesai: null,
+            pic: r.pic,
+            status: "Dokumentasi",
+            fotos: r.images,
+          })),
         });
       }
       const pdfData: any = {
