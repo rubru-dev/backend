@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -1283,10 +1283,25 @@ function TabCctv({ pid }: { pid: number }) {
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState({ nama: "", stream_url: "", stream_type: "youtube", is_active: true, urutan: 0 });
   const [confirmDel, setConfirmDel] = useState<any>(null);
+  const [stbHost, setStbHost] = useState("");
 
   const { data: streams = [], isLoading } = useQuery({
     queryKey: ["client-cctv", pid],
     queryFn: () => clientApi.listCctv(pid),
+  });
+
+  // Alamat Tailscale STB (edge server) proyek ini — wajib diisi sebelum kamera RTSP
+  // bisa diregistrasikan, karena MediaMTX berjalan di STB, bukan di server backend.
+  const { data: project } = useQuery({
+    queryKey: ["client-project", pid],
+    queryFn: () => clientApi.getProject(pid),
+  });
+  useEffect(() => { setStbHost(project?.cctv_stb_host ?? ""); }, [project?.cctv_stb_host]);
+
+  const { mutate: saveStbHost, isPending: savingStbHost } = useMutation({
+    mutationFn: (host: string) => clientApi.updateProject(pid, { cctv_stb_host: host }),
+    onSuccess: () => { toast.success("Alamat STB disimpan"); qc.invalidateQueries({ queryKey: ["client-project", pid] }); },
+    onError: (e: any) => toast.error(e?.response?.data?.detail ?? "Gagal menyimpan alamat STB"),
   });
 
   const { mutate: save, isPending } = useMutation({
@@ -1327,10 +1342,32 @@ function TabCctv({ pid }: { pid: number }) {
         <p className="font-semibold">Panduan per tipe kamera:</p>
         <ul className="list-disc pl-4 space-y-0.5">
           <li><strong>YouTube Live:</strong> Masukkan URL video YouTube Live (contoh: https://youtu.be/xxxxx)</li>
-          <li><strong>RTSP (Tapo C310):</strong> Masukkan URL RTSP kamera. Kamera akan di-stream via MediaMTX sehingga klien bisa menonton langsung di browser tanpa install app. Jalankan <code className="bg-amber-100 px-1 rounded">npm run dev:cctv</code> di folder backend agar MediaMTX aktif.</li>
+          <li><strong>RTSP (IP Cam):</strong> Masukkan URL RTSP kamera. MediaMTX berjalan di STB edge server lokasi proyek (bukan di server ini) dan ditarik lewat tailnet — isi dulu alamat STB di bawah sebelum menambah kamera RTSP.</li>
           <li><strong>Iframe:</strong> Masukkan URL halaman web yang bisa di-embed.</li>
         </ul>
-        <p className="text-amber-600 mt-1">Testing tanpa kamera fisik: gunakan RTSP publik <code className="bg-amber-100 px-1 rounded">rtsp://wowzaec2demo.streamlock.net/vod/mp4:BigBuckBunny_115k.mov</code></p>
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-xl px-4 py-3 space-y-2">
+        <p className="text-sm font-semibold text-gray-700">Alamat STB (Tailscale) proyek ini</p>
+        <p className="text-xs text-gray-400">
+          Hostname atau IP Tailscale dari STB (Armbian) yang terpasang di lokasi proyek.
+          Server ini menarik video lewat tailnet privat — alamat ini dan kredensial kamera
+          tidak pernah dikirim ke browser klien.
+        </p>
+        <div className="flex gap-2">
+          <Input
+            placeholder="contoh: stb-proyek01.tailxxxx.ts.net atau 100.64.1.5"
+            value={stbHost}
+            onChange={(e) => setStbHost(e.target.value)}
+            className="text-sm"
+          />
+          <Button size="sm" disabled={savingStbHost} onClick={() => saveStbHost(stbHost)}>
+            Simpan
+          </Button>
+        </div>
+        {!project?.cctv_stb_host && (
+          <p className="text-xs text-red-500">Belum diisi — kamera RTSP belum bisa ditambahkan.</p>
+        )}
       </div>
 
       {/* Live Preview */}

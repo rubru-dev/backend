@@ -61,7 +61,16 @@ const mainMenu = [
       </svg>
     ),
   },
-  // { href: "/monitoring", label: "Pantau Online", icon: null }, // hidden temporarily
+  {
+    href: "/monitoring",
+    label: "Pantau Online",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <rect x="2.5" y="5" width="11" height="10" rx="2" stroke="currentColor" strokeWidth="1.5"/>
+        <path d="M13.5 8.3l3.5-2v7.4l-3.5-2" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
+      </svg>
+    ),
+  },
 ];
 
 const otherMenu = [

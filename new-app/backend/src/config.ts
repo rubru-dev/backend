@@ -33,6 +33,11 @@ export const config = {
   port: parseInt(process.env.PORT ?? "8000"),
   mediamtxApiUrl: process.env.MEDIAMTX_API_URL ?? "http://localhost:9997",
   mediamtxHlsBaseUrl: process.env.MEDIAMTX_HLS_BASE_URL ?? "http://localhost:8888",
+  // Kredensial authInternalUsers MediaMTX (lihat mediamtx.yml di tiap STB) — dipakai
+  // backend untuk menarik HLS dari STB lewat tailnet. HARUS sama persis di semua STB
+  // dan TIDAK PERNAH dikirim ke browser klien (hanya dipakai server-to-server).
+  mediamtxInternalUser: process.env.MEDIAMTX_INTERNAL_USER ?? "",
+  mediamtxInternalPass: process.env.MEDIAMTX_INTERNAL_PASS ?? "",
 };
 
 // Jangan biarkan JWT ditandatangani dengan secret default yang diketahui publik.
