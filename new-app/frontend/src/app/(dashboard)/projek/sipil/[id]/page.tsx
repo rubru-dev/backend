@@ -1140,10 +1140,10 @@ export default function ProyekSipilDetailPage() {
       }));
       if (unassignedPhotos.length > 0) {
         pdfTermins.push({
-          nama: "Tanpa Termin",
+          nama: "Dokumentasi Lainnya",
           tanggal_mulai: null,
           tanggal_selesai: null,
-          tasks: [{ nama_pekerjaan: "Tanpa Pekerjaan", tanggal_mulai: null, tanggal_selesai: null, pic: "—", status: "Belum Mulai", fotos: unassignedPhotos }],
+          tasks: [{ nama_pekerjaan: "Dokumentasi Lainnya", tanggal_mulai: null, tanggal_selesai: null, pic: "—", status: "Belum Mulai", fotos: unassignedPhotos }],
         });
       }
       const pdfData: any = {
