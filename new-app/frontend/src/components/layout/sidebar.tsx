@@ -11,6 +11,7 @@ import {
   ChevronDown, ChevronRight, BarChart2, BookOpen, Globe, Server,
   Building2, Camera, UserCheck, Wallet, CheckCircle,
   Images, Briefcase, HardHat, Hammer, AlertCircle, MessageSquareText,
+  FileSpreadsheet,
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
@@ -24,7 +25,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   CalendarDays, Palette, FolderKanban, FolderOpen, ClipboardList,
   Warehouse, Package, ArrowLeftRight, FileText, Receipt, Calculator,
   Banknote, Folder, Truck, Home, UserCog, ShieldCheck, Settings, BarChart2,
-  BookOpen, Globe, Server, Building2, Camera, UserCheck, Wallet, CheckCircle,
+  BookOpen, Globe, Server, Building2, Camera, UserCheck, Wallet, CheckCircle, FileSpreadsheet,
   Images, Briefcase, HardHat, Hammer, AlertCircle, MessageSquareText,
 };
 

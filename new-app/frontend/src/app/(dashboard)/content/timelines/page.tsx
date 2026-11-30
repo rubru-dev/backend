@@ -52,8 +52,17 @@ interface TimelineItem {
   user?: { id: number; name: string };
   has_hd_bd_signature?: boolean;
   hd_bd_signed_at?: string | null;
-  task_image?: string | null;
+  planning_image?: string | null;
+  produksi_image?: string | null;
+  upload_image?: string | null;
 }
+
+type Stage = "planning" | "produksi" | "upload";
+const STAGE_IMAGE_FIELD: Record<Stage, "planning_image" | "produksi_image" | "upload_image"> = {
+  planning: "planning_image",
+  produksi: "produksi_image",
+  upload: "upload_image",
+};
 
 // ── Color helpers ──────────────────────────────────────────────────────────
 
@@ -92,6 +101,8 @@ interface CalendarProps {
   dateField?: "tanggal_publish" | "tanggal_upload";
   /** Only show items that have this status key set (not null) */
   requireKey?: "produksi_status" | "upload_status";
+  /** Which calendar stage this instance represents — determines which bukti image field is shown/edited */
+  stage: Stage;
   isSuperAdmin: boolean;
   onApprove?: (id: number) => void;
   onRevisi?: (item: TimelineItem) => void;
@@ -100,7 +111,7 @@ interface CalendarProps {
   onAdd?: (date: string) => void;
   onSetUploadDate?: (item: TimelineItem) => void;
   onSignHdBd?: (item: TimelineItem) => void;
-  onUploadImage?: (item: TimelineItem) => void;
+  onUploadImage?: (item: TimelineItem, stage: Stage) => void;
   onResubmit?: (id: number) => void;
   approving?: boolean;
   revisiting?: boolean;
@@ -108,11 +119,12 @@ interface CalendarProps {
 
 function KalenderTimeline({
   title, subtitle, color, bulan, tahun, items,
-  statusKey, dateField = "tanggal_publish", requireKey,
+  statusKey, dateField = "tanggal_publish", requireKey, stage,
   isSuperAdmin, onApprove, onRevisi, onEdit, onDelete, onAdd, onSetUploadDate,
   onSignHdBd, onUploadImage, onResubmit,
   approving, revisiting,
 }: CalendarProps) {
+  const imageField = STAGE_IMAGE_FIELD[stage];
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   // Filter items visible in this calendar
@@ -310,9 +322,9 @@ function KalenderTimeline({
                         Catatan: {item.catatan_revisi}
                       </p>
                     )}
-                    {item.task_image && (
+                    {item[imageField] && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={storageUrl(item.task_image)} alt="Gambar task" loading="lazy" className="mt-1 max-h-24 rounded border object-contain" />
+                      <img src={storageUrl(item[imageField]!)} alt="Bukti" loading="lazy" className="mt-1 max-h-24 rounded border object-contain" />
                     )}
                     {/* Upload date info */}
                     {dateField === "tanggal_upload" && item.tanggal_upload && (
@@ -380,11 +392,11 @@ function KalenderTimeline({
                             <PenLine className="h-3 w-3" /> TTD Head BD
                           </Button>
                     )}
-                    {/* Upload Gambar — all calendars */}
+                    {/* Upload Bukti — all calendars, per-stage */}
                     {onUploadImage && (
-                      <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={() => onUploadImage(item)}>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={() => onUploadImage(item, stage)}>
                         <ImageIcon className="h-3 w-3" />
-                        {item.task_image ? "Ganti Gambar" : "Upload Gambar"}
+                        {item[imageField] ? "Ganti Bukti" : "Upload Bukti"}
                       </Button>
                     )}
                     {/* Submit Ulang — content creator, after revision */}
@@ -444,8 +456,9 @@ export default function ContentTimelinePage() {
   // TTD Head BD dialog
   const [sigTarget, setSigTarget] = useState<TimelineItem | null>(null);
 
-  // Image upload dialog
-  const [imageTarget, setImageTarget] = useState<TimelineItem | null>(null);
+  // Bukti upload dialog (gambar atau file apa pun)
+  const [imageTarget, setImageTarget] = useState<{ item: TimelineItem; stage: Stage } | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
@@ -456,11 +469,15 @@ export default function ContentTimelinePage() {
     queryFn: () => contentApi.calendarTimeline({ bulan, tahun }),
   });
 
-  // Query — upload calendar (by tanggal_upload date range)
-  const QK_UPLOAD = ["content-upload-calendar", bulan, tahun];
+  // Query — upload calendar (by tanggal_upload date range). Selalu bulan berjalan,
+  // TIDAK ikut navigasi bulan Planning/Produksi di atas — supaya hasil bulan lalu
+  // tidak nyasar tampil di sini.
+  const uploadBulan = now.getMonth() + 1;
+  const uploadTahun = now.getFullYear();
+  const QK_UPLOAD = ["content-upload-calendar", uploadBulan, uploadTahun];
   const { data: uploadItems = [], isLoading: isLoadingUpload } = useQuery<TimelineItem[]>({
     queryKey: QK_UPLOAD,
-    queryFn: () => contentApi.uploadCalendar({ bulan, tahun }),
+    queryFn: () => contentApi.uploadCalendar({ bulan: uploadBulan, tahun: uploadTahun }),
   });
 
   // Query — items with upload_status set but tanggal_upload not yet entered
@@ -564,16 +581,17 @@ export default function ContentTimelinePage() {
   });
 
   const uploadImageMut = useMutation({
-    mutationFn: ({ id, task_image }: { id: number; task_image: string }) =>
-      contentApi.uploadImage(id, { task_image }),
+    mutationFn: ({ id, stage, file }: { id: number; stage: Stage; file: File }) =>
+      contentApi.uploadImage(id, stage, file),
     onSuccess: () => {
-      toast.success("Gambar berhasil diupload");
+      toast.success("Bukti berhasil diupload");
       qc.invalidateQueries({ queryKey: QK });
       qc.invalidateQueries({ queryKey: QK_UPLOAD });
       setImageTarget(null);
+      setImageFile(null);
       setImagePreview(null);
     },
-    onError: (e: any) => toast.error(e?.response?.data?.detail || "Gagal upload gambar"),
+    onError: (e: any) => toast.error(e?.response?.data?.detail || "Gagal upload bukti"),
   });
 
   const resubmitMut = useMutation({
@@ -864,13 +882,14 @@ export default function ContentTimelinePage() {
             tahun={tahun}
             items={rawItems}
             statusKey="planning_status"
+            stage="planning"
             isSuperAdmin={isSuperAdmin}
             onApprove={(id) => approveMut.mutate({ id, stage: "planning" })}
             onRevisi={(item) => { setRevisiTarget({ item, stage: "planning" }); setRevisiCatatan(""); }}
             onEdit={openEdit}
             onDelete={(id) => setDeleteId(id)}
             onAdd={(date) => openCreate(date)}
-            onUploadImage={(item) => { setImageTarget(item); setImagePreview(null); }}
+            onUploadImage={(item, s) => { setImageTarget({ item, stage: s }); setImageFile(null); setImagePreview(null); }}
             onResubmit={(id) => resubmitMut.mutate(id)}
             approving={approveMut.isPending}
             revisiting={revisiMut.isPending}
@@ -886,11 +905,12 @@ export default function ContentTimelinePage() {
             items={rawItems}
             statusKey="produksi_status"
             requireKey="produksi_status"
+            stage="produksi"
             isSuperAdmin={isSuperAdmin}
             onApprove={(id) => approveMut.mutate({ id, stage: "produksi" })}
             onRevisi={(item) => { setRevisiTarget({ item, stage: "produksi" }); setRevisiCatatan(""); }}
             onDelete={isSuperAdmin ? (id) => setDeleteId(id) : undefined}
-            onUploadImage={(item) => { setImageTarget(item); setImagePreview(null); }}
+            onUploadImage={(item, s) => { setImageTarget({ item, stage: s }); setImageFile(null); setImagePreview(null); }}
             onResubmit={(id) => resubmitMut.mutate(id)}
             approving={approveMut.isPending}
             revisiting={revisiMut.isPending}
@@ -934,23 +954,24 @@ export default function ContentTimelinePage() {
             </Card>
           )}
 
-          {/* ── 4. Kalender Upload ── */}
+          {/* ── 4. Kalender Upload — selalu bulan berjalan, tidak ikut navigasi di atas ── */}
           <KalenderTimeline
             title="Kalender Upload"
-            subtitle={`Konten terjadwal upload di bulan ${MONTH_NAMES[bulan - 1]} ${tahun}. ${isSuperAdmin ? "Approve untuk menandai konten telah diupload." : "Konten yang sudah dijadwalkan upload akan tampil di sini."}`}
+            subtitle={`Konten terjadwal upload di bulan ${MONTH_NAMES[uploadBulan - 1]} ${uploadTahun} (bulan berjalan). ${isSuperAdmin ? "Approve untuk menandai konten telah diupload." : "Konten yang sudah dijadwalkan upload akan tampil di sini."}`}
             color="border-green-400"
-            bulan={bulan}
-            tahun={tahun}
+            bulan={uploadBulan}
+            tahun={uploadTahun}
             items={isLoadingUpload ? [] : uploadItems}
             statusKey="upload_status"
             dateField="tanggal_upload"
+            stage="upload"
             isSuperAdmin={isSuperAdmin}
             onApprove={(id) => approveMut.mutate({ id, stage: "upload" })}
             onRevisi={(item) => { setRevisiTarget({ item, stage: "upload" }); setRevisiCatatan(""); }}
             onDelete={(id) => setDeleteId(id)}
             onSetUploadDate={openSetUploadDate}
             onSignHdBd={(item) => setSigTarget(item)}
-            onUploadImage={(item) => { setImageTarget(item); setImagePreview(null); }}
+            onUploadImage={(item, s) => { setImageTarget({ item, stage: s }); setImageFile(null); setImagePreview(null); }}
             onResubmit={(id) => resubmitMut.mutate(id)}
             approving={approveMut.isPending}
             revisiting={revisiMut.isPending}
@@ -1187,25 +1208,25 @@ export default function ContentTimelinePage() {
         }}
       />
 
-      {/* ── Upload Gambar Dialog ── */}
-      <Dialog open={!!imageTarget} onOpenChange={(v) => { if (!v) { setImageTarget(null); setImagePreview(null); if (imageInputRef.current) imageInputRef.current.value = ""; } }}>
+      {/* ── Upload Bukti Dialog (gambar atau file apa pun) ── */}
+      <Dialog open={!!imageTarget} onOpenChange={(v) => { if (!v) { setImageTarget(null); setImageFile(null); setImagePreview(null); if (imageInputRef.current) imageInputRef.current.value = ""; } }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ImageIcon className="h-4 w-4" /> Upload Gambar Task
+              <ImageIcon className="h-4 w-4" /> Upload Bukti {imageTarget ? `— ${imageTarget.stage === "planning" ? "Planning" : imageTarget.stage === "produksi" ? "Produksi" : "Upload"}` : ""}
             </DialogTitle>
           </DialogHeader>
           {imageTarget && (
             <div className="space-y-4">
               <div className="rounded-lg bg-muted/50 p-3 text-sm">
-                <p className="font-semibold">{imageTarget.judul}</p>
-                {imageTarget.platform && <p className="text-xs text-muted-foreground">{imageTarget.platform}</p>}
+                <p className="font-semibold">{imageTarget.item.judul}</p>
+                {imageTarget.item.platform && <p className="text-xs text-muted-foreground">{imageTarget.item.platform}</p>}
               </div>
-              {imageTarget.task_image && !imagePreview && (
+              {imageTarget.item[STAGE_IMAGE_FIELD[imageTarget.stage]] && !imagePreview && !imageFile && (
                 <div>
-                  <p className="text-xs text-muted-foreground mb-1">Gambar saat ini:</p>
+                  <p className="text-xs text-muted-foreground mb-1">Bukti saat ini:</p>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={storageUrl(imageTarget.task_image)} alt="Gambar task" loading="lazy" className="max-h-40 rounded border object-contain w-full" />
+                  <img src={storageUrl(imageTarget.item[STAGE_IMAGE_FIELD[imageTarget.stage]]!)} alt="Bukti" loading="lazy" className="max-h-40 rounded border object-contain w-full" />
                 </div>
               )}
               <label
@@ -1214,33 +1235,39 @@ export default function ContentTimelinePage() {
               >
                 {imagePreview
                   ? <img src={imagePreview} alt="preview" className="max-h-40 mx-auto object-contain rounded" />
+                  : imageFile
+                  ? <p className="text-sm text-muted-foreground break-all">{imageFile.name}</p>
                   : <>
                       <Upload className="mx-auto h-8 w-8 text-muted-foreground mb-2" />
-                      <p className="text-sm text-muted-foreground">Klik untuk {imageTarget.task_image ? "mengganti" : "memilih"} gambar</p>
-                      <p className="text-xs text-muted-foreground mt-1">JPG / PNG</p>
+                      <p className="text-sm text-muted-foreground">Klik untuk {imageTarget.item[STAGE_IMAGE_FIELD[imageTarget.stage]] ? "mengganti" : "memilih"} file</p>
+                      <p className="text-xs text-muted-foreground mt-1">Gambar atau dokumen (PDF, Word, dll)</p>
                     </>
                 }
               </label>
               <input
                 ref={imageInputRef}
                 type="file"
-                accept="image/*"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
-                  const reader = new FileReader();
-                  reader.onload = () => setImagePreview(reader.result as string);
-                  reader.readAsDataURL(file);
+                  setImageFile(file);
+                  if (file.type.startsWith("image/")) {
+                    const reader = new FileReader();
+                    reader.onload = () => setImagePreview(reader.result as string);
+                    reader.readAsDataURL(file);
+                  } else {
+                    setImagePreview(null);
+                  }
                 }}
               />
               <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => { setImageTarget(null); setImagePreview(null); }}>Batal</Button>
+                <Button variant="outline" onClick={() => { setImageTarget(null); setImageFile(null); setImagePreview(null); }}>Batal</Button>
                 <Button
-                  disabled={!imagePreview || uploadImageMut.isPending}
-                  onClick={() => { if (imagePreview && imageTarget) uploadImageMut.mutate({ id: imageTarget.id, task_image: imagePreview }); }}
+                  disabled={!imageFile || uploadImageMut.isPending}
+                  onClick={() => { if (imageFile && imageTarget) uploadImageMut.mutate({ id: imageTarget.item.id, stage: imageTarget.stage, file: imageFile }); }}
                 >
-                  {uploadImageMut.isPending ? "Mengupload..." : "Simpan Gambar"}
+                  {uploadImageMut.isPending ? "Mengupload..." : "Simpan Bukti"}
                 </Button>
               </div>
             </div>

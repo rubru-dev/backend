@@ -151,6 +151,10 @@ if [ "$DO_BACKEND" = true ]; then
     step "3.5 Sync akses Addendum Kontrak"
     npm run sync-addendum-access
     ok "Akses Addendum tersinkron untuk role Sales dan Sales Admin"
+
+    step "3.6 Sync akses Social Media Report (Copy Writer)"
+    npm run sync-social-report-access
+    ok "Akses Social Media Report tersinkron untuk role Copy Writer"
   else
     warn "Langkah Prisma dilewati (--skip-db)"
   fi

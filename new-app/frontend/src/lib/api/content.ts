@@ -18,8 +18,14 @@ export const contentApi = {
     apiClient.post(`/content-creator/timeline/${id}/revisi`, { stage, catatan }).then((r) => r.data),
   signHdBd: (id: number, data: { hd_bd_signature: string }) =>
     apiClient.post(`/content-creator/timeline/${id}/sign-hd`, data).then((r) => r.data),
-  uploadImage: (id: number, data: { task_image: string }) =>
-    apiClient.patch(`/content-creator/timeline/${id}/image`, data).then((r) => r.data),
+  uploadImage: (id: number, stage: "planning" | "produksi" | "upload", file: File) => {
+    const form = new FormData();
+    form.append("stage", stage);
+    form.append("file", file);
+    return apiClient.patch(`/content-creator/timeline/${id}/image`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    }).then((r) => r.data);
+  },
   resubmit: (id: number) =>
     apiClient.post(`/content-creator/timeline/${id}/resubmit`).then((r) => r.data),
 

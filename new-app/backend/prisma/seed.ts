@@ -120,6 +120,7 @@ async function main() {
     { name: "copy_writer.dashboard_sosmed", module: "copy_writer", label: "Sub-menu: Dashboard Sosmed Copy Writer" },
     { name: "copy_writer.timelines",       module: "copy_writer", label: "Sub-menu: Timeline Konten Copy Writer" },
     { name: "copy_writer.laporan_harian",   module: "copy_writer", label: "Sub-menu: Laporan Harian Copy Writer" },
+    { name: "copy_writer.social_report",    module: "copy_writer", label: "Sub-menu: Social Media Report Copy Writer" },
     // Sales Admin sub-menus
     { name: "sales_admin.kanban",        module: "sales_admin", label: "Sub-menu: Kanban Admin" },
     { name: "sales_admin.follow_up",     module: "sales_admin", label: "Sub-menu: Follow Up Leads" },
@@ -298,6 +299,7 @@ async function main() {
     ],
     "Copy Writer": [
       "copy_writer.dashboard_sosmed","copy_writer.timelines","copy_writer.laporan_harian",
+      "copy_writer.social_report",
       "absen.submit", ...TUTORIAL_PERMS,
     ],
     "Sales Admin": [

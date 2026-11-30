@@ -12,9 +12,9 @@
     "db:generate": "prisma generate",
     "sync-ruangkeruang-access": "npx ts-node --transpile-only prisma/ensure-ruangkeruang-access.ts",
     "sync-addendum-access": "npx ts-node --transpile-only prisma/ensure-addendum-access.ts",
+    "sync-social-report-access": "npx ts-node --transpile-only prisma/ensure-social-report-access.ts",
     "seed": "npx ts-node --transpile-only prisma/seed.ts",
     "backfill:checklist-thumbnails": "npx ts-node --transpile-only prisma/backfill-checklist-thumbnails.ts",
-    "migrate:task-image": "npx ts-node --transpile-only prisma/migrate-task-image-to-files.ts",
     "update:projek-access": "npx ts-node --transpile-only prisma/update-projek-access.ts",
     "mediamtx:win": "..\\..\\mediamtx.exe ..\\..\\mediamtx.yml",
     "dev:cctv": "concurrently \"npm run dev\" \"npm run mediamtx:win\""

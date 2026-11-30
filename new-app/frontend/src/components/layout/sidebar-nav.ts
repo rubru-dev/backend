@@ -75,6 +75,7 @@ export const NAV_GROUPS: NavGroup[] = [
     roles: ["Copy Writer"],
     items: [
       { label: "Dashboard Sosmed", href: "/copy-writer/dashboard-sosmed", icon: "BarChart2", permission: "copy_writer.dashboard_sosmed" },
+      { label: "Social Media Report", href: "/copy-writer/social-report", icon: "FileSpreadsheet", permission: "copy_writer.social_report" },
       { label: "Timeline Konten", href: "/copy-writer/timelines", icon: "CalendarDays", permission: "copy_writer.timelines" },
       { label: "Laporan Harian", href: "/copy-writer/laporan-harian", icon: "ClipboardList", permission: "copy_writer.laporan_harian" },
     ],

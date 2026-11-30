@@ -1,4 +1,5 @@
-import express, { Router, Request, Response } from "express";
+import { Router, Request, Response } from "express";
+import multer from "multer";
 import fs from "fs";
 import path from "path";
 import { prisma } from "../lib/prisma";
@@ -10,22 +11,26 @@ import { sendNotifToRoles, FRONTEND_URL } from "../lib/notify";
 
 const router = Router();
 
-// Simpan task_image base64 → file di /storage/content-timeline, kembalikan path relatif.
-// Dulu base64 disimpan langsung di kolom DB → setiap list membawa puluhan MB dan bikin
-// Timeline Konten lag. Dengan path, list jadi ringan & <img> di-lazy-load browser.
-function saveTaskImage(dataUrl: string): string {
-  const m = dataUrl.match(/^data:(image\/\w+);base64,(.+)$/);
-  if (!m) throw new Error("Format gambar tidak valid");
-  const ext = m[1].split("/")[1] === "jpeg" ? "jpg" : m[1].split("/")[1];
-  const buffer = Buffer.from(m[2], "base64");
-  const dir = path.join(path.resolve(config.storagePath), "content-timeline");
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-  fs.writeFileSync(path.join(dir, filename), buffer);
-  return `/storage/content-timeline/${filename}`;
-}
+// Bukti per-stage (planning/produksi/upload) disimpan sebagai file di disk (bukan
+// base64 di body JSON) agar mendukung file apa pun (gambar maupun dokumen) tanpa
+// membengkakkan ukuran request.
+const contentTimelineDir = path.join(path.resolve(config.storagePath), "content-timeline");
+if (!fs.existsSync(contentTimelineDir)) fs.mkdirSync(contentTimelineDir, { recursive: true });
+const contentTimelineUpload = multer({
+  storage: multer.diskStorage({
+    destination: contentTimelineDir,
+    filename: (_req, file, cb) => cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}${path.extname(file.originalname)}`),
+  }),
+  limits: { fileSize: 25 * 1024 * 1024 },
+});
 
-function serialize(c: { id: bigint; judul: string | null; deskripsi: string | null; platform: string | null; tanggal_publish: Date | null; tanggal_upload: Date | null; status: string | null; bulan: number | null; tahun: number | null; planning_status: string | null; produksi_status: string | null; upload_status: string | null; catatan_revisi: string | null; hd_bd_signature?: string | null; hd_bd_signed_at?: Date | null; task_image?: string | null; created_at: Date | null; user?: { id: bigint; name: string } | null }) {
+const STAGE_IMAGE_FIELD = {
+  planning: "planning_image",
+  produksi: "produksi_image",
+  upload: "upload_image",
+} as const;
+
+function serialize(c: { id: bigint; judul: string | null; deskripsi: string | null; platform: string | null; tanggal_publish: Date | null; tanggal_upload: Date | null; status: string | null; bulan: number | null; tahun: number | null; planning_status: string | null; produksi_status: string | null; upload_status: string | null; catatan_revisi: string | null; hd_bd_signature?: string | null; hd_bd_signed_at?: Date | null; planning_image?: string | null; produksi_image?: string | null; upload_image?: string | null; created_at: Date | null; user?: { id: bigint; name: string } | null }) {
   return {
     id: c.id,
     judul: c.judul,
@@ -44,7 +49,9 @@ function serialize(c: { id: bigint; judul: string | null; deskripsi: string | nu
     // halaman ini, hanya dipakai sebagai indikator "sudah TTD"). Cukup flag presence.
     has_hd_bd_signature: !!c.hd_bd_signature,
     hd_bd_signed_at: c.hd_bd_signed_at?.toISOString() ?? null,
-    task_image: c.task_image ?? null,
+    planning_image: c.planning_image ?? null,
+    produksi_image: c.produksi_image ?? null,
+    upload_image: c.upload_image ?? null,
     user: c.user ? { id: c.user.id, name: c.user.name } : null,
     created_at: c.created_at?.toISOString() ?? null,
   };
@@ -239,17 +246,18 @@ router.post("/timeline/:id/sign-hd", requirePermission("content", "approve"), as
   return res.json({ ok: true });
 });
 
-// PATCH /timeline/:id/image — upload task image (base64, needs larger body limit)
-router.patch("/timeline/:id/image", express.json({ limit: "50mb" }), async (req: Request, res: Response) => {
+// PATCH /timeline/:id/image — upload bukti per-stage (planning/produksi/upload)
+router.patch("/timeline/:id/image", contentTimelineUpload.single("file"), async (req: Request, res: Response) => {
   const id = BigInt(req.params.id);
-  const { task_image } = req.body;
-  if (!task_image) return res.status(400).json({ detail: "Gambar wajib diisi" });
+  const stage = req.body.stage as keyof typeof STAGE_IMAGE_FIELD;
+  const field = STAGE_IMAGE_FIELD[stage];
+  if (!field) return res.status(400).json({ detail: "Stage tidak valid (planning/produksi/upload)" });
+  if (!req.file) return res.status(400).json({ detail: "File wajib diisi" });
   const c = await prisma.contentTimeline.findUnique({ where: { id } });
   if (!c) return res.status(404).json({ detail: "Timeline tidak ditemukan" });
-  // Simpan sebagai file (bukan base64 di DB). Terima juga nilai yang sudah berupa path.
-  const stored = task_image.startsWith("data:") ? saveTaskImage(task_image) : task_image;
-  await prisma.contentTimeline.update({ where: { id }, data: { task_image: stored } });
-  return res.json({ ok: true, task_image: stored });
+  const stored = `/storage/content-timeline/${req.file.filename}`;
+  await prisma.contentTimeline.update({ where: { id }, data: { [field]: stored } });
+  return res.json({ ok: true, [field]: stored });
 });
 
 // POST /timeline/:id/resubmit — resubmit after revision
@@ -509,6 +517,10 @@ function serializePostMetric(m: any) {
     watch_time_minutes: m.watch_time_minutes ? parseFloat(String(m.watch_time_minutes)) : null,
     engagement_rate: m.engagement_rate ? parseFloat(String(m.engagement_rate)) : null,
     data_source: m.data_source,
+    tanggal_produksi: m.tanggal_produksi ? m.tanggal_produksi.toISOString().split("T")[0] : null,
+    status: m.status ?? null,
+    pilar: m.pilar ?? null,
+    format: m.format ?? null,
     created_at: m.created_at?.toISOString() ?? null,
   };
 }
@@ -641,6 +653,7 @@ router.post("/social-post-metrics", async (req: Request, res: Response) => {
   const {
     account_id, judul_konten, link_konten, tanggal,
     views, likes, comments, shares, saves, reach, watch_time_minutes, engagement_rate,
+    tanggal_produksi, status, pilar, format,
   } = req.body;
 
   const m = await prisma.socialMediaPostMetric.create({
@@ -658,6 +671,10 @@ router.post("/social-post-metrics", async (req: Request, res: Response) => {
       watch_time_minutes: watch_time_minutes ?? undefined,
       engagement_rate: engagement_rate ?? undefined,
       data_source: "manual",
+      tanggal_produksi: tanggal_produksi ? new Date(tanggal_produksi) : null,
+      status: status ?? null,
+      pilar: pilar ?? null,
+      format: format ?? null,
     },
     include: { account: { select: { platform: true, account_name: true } } },
   });
@@ -667,11 +684,13 @@ router.post("/social-post-metrics", async (req: Request, res: Response) => {
 // PATCH /social-post-metrics/:id
 router.patch("/social-post-metrics/:id", async (req: Request, res: Response) => {
   const id = BigInt(req.params.id);
-  const fields = ["judul_konten","link_konten","tanggal","views","likes","comments","shares","saves","reach","watch_time_minutes","engagement_rate"];
+  const fields = ["judul_konten","link_konten","tanggal","views","likes","comments","shares","saves","reach","watch_time_minutes","engagement_rate","tanggal_produksi","status","pilar","format"];
   const updates: Record<string, unknown> = {};
   for (const f of fields) {
     if (req.body[f] !== undefined) {
-      updates[f] = f === "tanggal" ? new Date(req.body[f]) : req.body[f];
+      updates[f] = (f === "tanggal" || f === "tanggal_produksi")
+        ? (req.body[f] ? new Date(req.body[f]) : null)
+        : req.body[f];
     }
   }
   await prisma.socialMediaPostMetric.update({ where: { id }, data: updates });
