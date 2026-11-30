@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Maven_Pro, Montserrat } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/layout/navbar";
@@ -46,6 +47,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="id" className={`${mavenPro.variable} ${montserrat.variable}`}>
       <body className="font-maven antialiased">
+        <Script
+          src="https://analytics.rubru.id/script.js"
+          data-website-id="66f2bc6a-6cdb-41ca-b33a-49792bd6a063"
+          strategy="afterInteractive"
+        />
         <Navbar />
         {children}
         <Footer />
