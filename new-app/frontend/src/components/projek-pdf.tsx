@@ -175,8 +175,13 @@ function TaskTable({ tasks }: { tasks: PdfTask[] }) {
           const sc = STATUS_COLOR[t.status] ?? STATUS_COLOR["Belum Mulai"];
           const rowBg = i % 2 === 0 ? "white" : ORANGE_LIGHT;
           return (
-            <View key={i} wrap={false}>
-              <View style={i % 2 === 0 ? s.tableRow : s.tableRowAlt}>
+            // wrap={false} HANYA di baris data (satu baris pendek, aman tidak terpotong).
+            // Galeri foto TIDAK pakai wrap={false} — kalau task punya puluhan foto
+            // (mis. foto laporan PIC yang tidak terikat ke task tertentu), blok tak
+            // terpecah yang lebih tinggi dari satu halaman akan meluber dan menimpa
+            // footer/konten berikutnya alih-alih pindah ke halaman baru.
+            <View key={i}>
+              <View style={i % 2 === 0 ? s.tableRow : s.tableRowAlt} wrap={false}>
                 <Text style={[s.cell, s.colNo]}>{i + 1}</Text>
                 <Text style={[s.cell, s.colNama]}>{t.nama_pekerjaan || "—"}</Text>
                 <Text style={[s.cell, s.colStart]}>{fmtDate(t.tanggal_mulai)}</Text>
@@ -191,7 +196,9 @@ function TaskTable({ tasks }: { tasks: PdfTask[] }) {
               {t.fotos && t.fotos.length > 0 && (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", paddingHorizontal: 6, paddingTop: 3, paddingBottom: 5, borderBottomWidth: 1, borderBottomColor: "#e7e5e4", backgroundColor: rowBg }}>
                   {t.fotos.map((foto, fi) => (
-                    <Image key={fi} style={{ width: 58, height: 58, margin: 2, borderRadius: 2, objectFit: "contain" }} src={foto} />
+                    <View key={fi} wrap={false}>
+                      <Image style={{ width: 58, height: 58, margin: 2, borderRadius: 2, objectFit: "contain" }} src={foto} />
+                    </View>
                   ))}
                 </View>
               )}
