@@ -147,8 +147,8 @@ export default function CameraPlayer({ hlsUrl, cameraName }: CameraPlayerProps) 
             <path d="M14 14l12 12M26 14L14 26" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" />
           </svg>
           <p className="text-slate-300 text-sm text-center px-4">
-            Kamera tidak dapat dijangkau.<br />
-            <span className="text-slate-500 text-xs">Pastikan MediaMTX berjalan dan kamera aktif.</span>
+            Kamera sedang tidak dapat diakses.<br />
+            <span className="text-slate-500 text-xs">Coba lagi beberapa saat, atau hubungi tim kami bila berlanjut.</span>
           </p>
           <button
             onClick={startPlay}

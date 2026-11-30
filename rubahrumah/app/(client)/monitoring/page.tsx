@@ -61,35 +61,21 @@ function StreamPlayer({ stream }: { stream: CctvStream }) {
     );
   }
 
-  // RTSP without MediaMTX (no hls_url) — show copy URL fallback
+  // RTSP tapi hls_url belum ada (STB belum dikonfigurasi/online) — JANGAN tampilkan
+  // stream_url mentah: field itu sengaja dikosongkan backend untuk kamera rtsp demi
+  // keamanan (bisa memuat password kamera), jadi di sini pun tidak ada apa-apa untuk
+  // ditampilkan selain pesan ramah.
   if (stream.stream_type === "rtsp") {
     return (
-      <div className="w-full aspect-video bg-slate-800 rounded-xl flex flex-col items-center justify-center gap-4 p-6">
-        <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-          <rect x="6" y="10" width="36" height="24" rx="4" stroke="#94a3b8" strokeWidth="2"/>
-          <circle cx="24" cy="22" r="5" stroke="#f97316" strokeWidth="2"/>
-          <path d="M20 22a4 4 0 014-4M24 18v4l2.5 2.5" stroke="#f97316" strokeWidth="1.5" strokeLinecap="round"/>
-          <path d="M18 38h12M24 34v4" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round"/>
+      <div className="w-full aspect-video bg-slate-800 rounded-xl flex flex-col items-center justify-center gap-3 p-6 text-center">
+        <svg width="40" height="40" viewBox="0 0 40 40" fill="none" className="text-slate-500">
+          <rect x="5" y="9" width="30" height="20" rx="4" stroke="currentColor" strokeWidth="2"/>
+          <circle cx="20" cy="19" r="5" stroke="currentColor" strokeWidth="2"/>
         </svg>
-        <div className="text-center">
-          <p className="text-white font-semibold mb-1">Stream RTSP</p>
-          <p className="text-slate-400 text-xs mb-3">
-            Gunakan VLC, Tapo App, atau software RTSP player.
-          </p>
-          <div className="bg-slate-900 rounded-lg px-3 py-2 flex items-center gap-2 max-w-xs mx-auto">
-            <code className="text-orange-400 text-xs break-all flex-1">{stream.stream_url}</code>
-            <button
-              onClick={() => navigator.clipboard.writeText(stream.stream_url)}
-              className="shrink-0 text-slate-400 hover:text-white transition"
-              title="Salin URL"
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <rect x="5" y="5" width="8" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.3"/>
-                <path d="M3 11V4a1 1 0 011-1h7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
-              </svg>
-            </button>
-          </div>
-        </div>
+        <p className="text-slate-300 font-medium">Kamera belum tersedia</p>
+        <p className="text-slate-500 text-xs max-w-[220px]">
+          Sedang disiapkan oleh tim kami. Coba muat ulang halaman ini beberapa saat lagi.
+        </p>
       </div>
     );
   }
@@ -105,18 +91,40 @@ export default function MonitoringPage() {
   const [streams, setStreams] = useState<CctvStream[]>([]);
   const [project, setProject] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
+  // Dibedakan dari "belum ada kamera" — ini artinya request-nya sendiri gagal
+  // (mis. server tidak terjangkau), bukan memang belum ada kamera terpasang.
+  const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => {
+  function load() {
+    setLoading(true);
+    setLoadError(false);
     Promise.all([portalApi.me(), portalApi.monitoring()])
       .then(([p, s]) => { setProject(p); setStreams(s); })
-      .catch(console.error)
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
-  }, []);
+  }
+
+  useEffect(() => { load(); }, []);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center h-48">
         <div className="w-8 h-8 border-4 border-orange-400 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center">
+        <p className="text-slate-500 font-medium mb-1">Gagal memuat halaman monitoring</p>
+        <p className="text-slate-400 text-sm mb-4">Periksa koneksi internet Anda, lalu coba lagi.</p>
+        <button
+          onClick={load}
+          className="text-sm font-medium text-orange-600 bg-orange-50 hover:bg-orange-100 px-4 py-2 rounded-lg transition-colors"
+        >
+          Muat Ulang
+        </button>
       </div>
     );
   }
@@ -151,10 +159,10 @@ export default function MonitoringPage() {
             <div key={stream.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
               <StreamPlayer stream={stream} />
               <div className="px-4 py-3 flex items-center gap-2">
-                <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse shrink-0" />
+                <div className={`w-2 h-2 rounded-full shrink-0 ${stream.stream_type !== "rtsp" || stream.hls_url ? "bg-red-500 animate-pulse" : "bg-slate-300"}`} />
                 <span className="text-sm font-semibold text-slate-700">{stream.nama}</span>
-                <span className="ml-auto text-xs text-slate-400 uppercase bg-slate-100 px-2 py-0.5 rounded">
-                  {stream.stream_type === "rtsp" && stream.hls_url ? "live" : stream.stream_type}
+                <span className={`ml-auto text-xs uppercase px-2 py-0.5 rounded font-medium ${stream.stream_type !== "rtsp" || stream.hls_url ? "text-red-600 bg-red-50" : "text-slate-400 bg-slate-100"}`}>
+                  {stream.stream_type !== "rtsp" || stream.hls_url ? "Live" : "Segera"}
                 </span>
               </div>
             </div>
