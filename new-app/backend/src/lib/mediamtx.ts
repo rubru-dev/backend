@@ -1,10 +1,40 @@
 import { config } from "../config";
 
-const API = config.mediamtxApiUrl;
+/**
+ * Integrasi dengan MediaMTX yang berjalan di STB edge server (Armbian + Tailscale),
+ * BUKAN di server backend. Setiap proyek punya STB sendiri di lokasi konstruksi;
+ * backend menjangkau MediaMTX-nya lewat alamat Tailscale privat (`ClientPortalProject.cctv_stb_host`),
+ * tidak pernah lewat internet publik.
+ *
+ * Browser klien TIDAK PERNAH memanggil fungsi di sini secara langsung — ia memanggil
+ * endpoint proxy di clientPortal.ts, yang baru memanggil fungsi-fungsi ini di sisi server.
+ * Dengan begitu alamat STB, kredensial auth internal MediaMTX, dan URL RTSP kamera
+ * (yang bisa memuat username/password kamera) tidak pernah terkirim ke browser.
+ *
+ * Mode lokal (tanpa STB, `stbHost` kosong) tetap didukung untuk uji coba cepat di
+ * laptop developer — lihat `config.mediamtxApiUrl` / `config.mediamtxHlsBaseUrl`.
+ */
 
-/** Register or update an RTSP path in MediaMTX (on-demand). */
-export async function registerPath(streamPath: string, rtspUrl: string): Promise<void> {
-  const res = await fetch(`${API}/v3/config/paths/add/${streamPath}`, {
+function apiBase(stbHost?: string | null): string {
+  return stbHost ? `http://${stbHost}:9997` : config.mediamtxApiUrl;
+}
+
+function hlsBase(stbHost?: string | null): string {
+  return stbHost ? `http://${stbHost}:8888` : config.mediamtxHlsBaseUrl;
+}
+
+function internalAuthQuery(): string {
+  if (!config.mediamtxInternalUser) return "";
+  const params = new URLSearchParams({
+    user: config.mediamtxInternalUser,
+    pass: config.mediamtxInternalPass,
+  });
+  return `?${params.toString()}`;
+}
+
+/** Register a new RTSP path in MediaMTX (on-demand) pada STB tertentu. */
+export async function registerPath(stbHost: string | null | undefined, streamPath: string, rtspUrl: string): Promise<void> {
+  const res = await fetch(`${apiBase(stbHost)}/v3/config/paths/add/${streamPath}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ source: rtspUrl, sourceOnDemand: true }),
@@ -15,9 +45,22 @@ export async function registerPath(streamPath: string, rtspUrl: string): Promise
   }
 }
 
-/** Remove an RTSP path from MediaMTX. */
-export async function removePath(streamPath: string): Promise<void> {
-  const res = await fetch(`${API}/v3/config/paths/remove/${streamPath}`, {
+/** Replace (update) path RTSP yang sudah terdaftar — dipakai saat URL kamera berubah. */
+export async function replacePath(stbHost: string | null | undefined, streamPath: string, rtspUrl: string): Promise<void> {
+  const res = await fetch(`${apiBase(stbHost)}/v3/config/paths/replace/${streamPath}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: rtspUrl, sourceOnDemand: true }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`MediaMTX replacePath failed: ${res.status} ${body}`);
+  }
+}
+
+/** Remove an RTSP path from MediaMTX. Endpoint v3 yang benar adalah /delete/, bukan /remove/. */
+export async function removePath(stbHost: string | null | undefined, streamPath: string): Promise<void> {
+  const res = await fetch(`${apiBase(stbHost)}/v3/config/paths/delete/${streamPath}`, {
     method: "DELETE",
   });
   if (!res.ok && res.status !== 404) {
@@ -26,20 +69,49 @@ export async function removePath(streamPath: string): Promise<void> {
   }
 }
 
-/** Compute the HLS playlist URL for a given stream path. */
-export function hlsUrl(streamPath: string): string {
-  return `${config.mediamtxHlsBaseUrl}/${streamPath}/index.m3u8`;
+/**
+ * URL HLS yang dikembalikan ke BROWSER KLIEN. Ini adalah path proxy backend
+ * (relatif, lewat rewrite Next.js), bukan alamat STB — alamat STB tidak pernah
+ * dibagikan ke browser. Lihat GET /cctv/:streamId/* di clientPortal.ts.
+ */
+export function clientProxyHlsUrl(streamId: bigint | number): string {
+  return `/api/v1/client-portal/cctv/${streamId}/index.m3u8`;
 }
 
-/** Register all active RTSP cameras to MediaMTX. Call at server start. */
+/**
+ * URL HLS untuk preview ADMIN internal (dashboard), lewat proxy admin yang terpisah
+ * dari proxy klien supaya kontrol otorisasinya tidak tercampur.
+ */
+export function adminProxyHlsUrl(projectId: bigint | number, streamId: bigint | number): string {
+  return `/api/v1/client/projects/${projectId}/cctv/${streamId}/hls/index.m3u8`;
+}
+
+/**
+ * Ambil satu file (playlist .m3u8 atau segmen .ts/.m4s) dari MediaMTX di STB,
+ * dengan auth internal, untuk diteruskan proxy ke client. Dipakai oleh route
+ * proxy — TIDAK dipanggil dari browser.
+ */
+export async function fetchHlsFile(
+  stbHost: string | null | undefined,
+  streamPath: string,
+  subPath: string
+): Promise<{ status: number; contentType: string | null; body: Buffer } | null> {
+  const url = `${hlsBase(stbHost)}/${streamPath}/${subPath}${internalAuthQuery()}`;
+  const res = await fetch(url);
+  if (!res.ok) return { status: res.status, contentType: null, body: Buffer.alloc(0) };
+  const body = Buffer.from(await res.arrayBuffer());
+  return { status: res.status, contentType: res.headers.get("content-type"), body };
+}
+
+/** Register all active RTSP cameras to MediaMTX. Call at server start (mode lokal / STB tunggal yang sudah online). */
 export async function syncCamerasToMediaMTX(
-  cameras: Array<{ stream_path: string | null; stream_url: string; stream_type: string }>
+  cameras: Array<{ stream_path: string | null; stream_url: string; stream_type: string; stb_host: string | null }>
 ): Promise<void> {
   const rtspCams = cameras.filter((c) => c.stream_type === "rtsp" && c.stream_path);
   if (rtspCams.length === 0) return;
   for (const cam of rtspCams) {
     try {
-      await registerPath(cam.stream_path!, cam.stream_url);
+      await registerPath(cam.stb_host, cam.stream_path!, cam.stream_url);
     } catch (err) {
       console.warn(`[MediaMTX] Could not sync camera ${cam.stream_path}:`, (err as Error).message);
     }

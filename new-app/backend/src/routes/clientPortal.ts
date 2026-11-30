@@ -659,7 +659,11 @@ router.get("/gantt", async (req: Request, res: Response) => {
 });
 
 // ── GET /monitoring ───────────────────────────────────────────────────────────
-import { hlsUrl as mediamtxHlsUrl } from "../lib/mediamtx";
+// Catatan keamanan: untuk stream_type "rtsp", stream_url BISA memuat username/password
+// kamera (mis. rtsp://admin:secret@192.168.1.20/...). Field itu TIDAK BOLEH dikirim ke
+// klien — klien hanya diberi hls_url (path proxy di server ini). Untuk youtube/iframe,
+// stream_url aman dikirim karena memang itu yang dirender langsung di browser.
+import { clientProxyHlsUrl, fetchHlsFile } from "../lib/mediamtx";
 
 router.get("/monitoring", async (req: Request, res: Response) => {
   const projectId = req.clientPortal!.projectId;
@@ -670,10 +674,39 @@ router.get("/monitoring", async (req: Request, res: Response) => {
   return res.json(streams.map((s: any) => ({
     id: s.id,
     nama: s.nama,
-    stream_url: s.stream_url,
+    stream_url: s.stream_type === "rtsp" ? null : s.stream_url,
     stream_type: s.stream_type,
-    hls_url: s.stream_path ? mediamtxHlsUrl(s.stream_path) : null,
+    hls_url: s.stream_path ? clientProxyHlsUrl(s.id) : null,
   })));
+});
+
+// GET /cctv/:streamId/* — proxy HLS untuk BROWSER KLIEN. Ini satu-satunya cara klien
+// "menyentuh" video CCTV: tidak pernah ada alamat STB, kredensial MediaMTX, atau URL
+// RTSP kamera yang terkirim ke browser. Otorisasi memakai sesi client portal yang sudah
+// divalidasi oleh authenticateClientPortal (router.use di atas) — klien hanya bisa
+// mengambil stream milik proyeknya sendiri.
+router.get("/cctv/:streamId/*", async (req: Request, res: Response) => {
+  const projectId = req.clientPortal!.projectId;
+  const streamId = BigInt(req.params.streamId);
+  const subPath = (req.params as Record<string, string>)[0] || "index.m3u8";
+
+  const stream = await (prisma as any).clientPortalCctvStream.findFirst({
+    where: { id: streamId, project_id: projectId, is_active: true, stream_type: "rtsp" },
+    include: { project: { select: { cctv_stb_host: true } } },
+  });
+  if (!stream || !stream.stream_path) return res.status(404).end();
+  if (!stream.project.cctv_stb_host) return res.status(503).end();
+
+  try {
+    const upstream = await fetchHlsFile(stream.project.cctv_stb_host, stream.stream_path, subPath);
+    if (!upstream || upstream.status >= 400) return res.status(upstream?.status ?? 502).end();
+    res.set("Cache-Control", "no-store");
+    if (upstream.contentType) res.set("Content-Type", upstream.contentType);
+    res.send(upstream.body);
+  } catch (err) {
+    console.warn("[MediaMTX] client proxy fetch failed:", (err as Error).message);
+    res.status(502).end();
+  }
 });
 
 // ── GET /kontak ───────────────────────────────────────────────────────────────
