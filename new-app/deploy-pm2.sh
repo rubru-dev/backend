@@ -9,6 +9,7 @@
 #   ./deploy-pm2.sh --skip-backup   # lewati pg_dump
 #   ./deploy-pm2.sh --backend-only  # backend saja
 #   ./deploy-pm2.sh --frontend-only # frontend saja
+#   BACKUP_KEEP=20 ./deploy-pm2.sh  # simpan 20 backup terbaru (default 10), sisanya auto-hapus
 #
 # KENAPA SKRIP INI ADA:
 # `pm2 restart` TIDAK me-rebuild. Produksi menjalankan hasil compile
@@ -32,6 +33,10 @@ DB_USER="${DB_USER:-appuser}"
 DB_NAME="${DB_NAME:-jobdesk_db}"
 DB_HOST="${DB_HOST:-localhost}"
 BACKUP_DIR="${BACKUP_DIR:-/root}"
+# Jumlah backup terbaru yang disimpan — sisanya dihapus otomatis tiap deploy sukses.
+# Ini mencegah kejadian 30 Nov 2026: 108 backup menumpuk (35GB) sampai disk 100% penuh
+# dan deploy gagal di tengah jalan karena pg_dump tidak bisa menulis.
+BACKUP_KEEP="${BACKUP_KEEP:-10}"
 
 # ── Flag ──────────────────────────────────────────────────────────────────────
 FORCE_DB=false
@@ -99,6 +104,15 @@ if [ "$SKIP_BACKUP" = false ]; then
   Cek kredensial: DB_USER=$DB_USER DB_NAME=$DB_NAME DB_HOST=$DB_HOST
   (set lewat env, mis: DB_USER=appuser DB_NAME=jobdesk_db ./deploy-pm2.sh)
   Atau lewati dengan: ./deploy-pm2.sh --skip-backup"
+  fi
+
+  # Simpan BACKUP_KEEP backup terbaru saja, hapus sisanya — jangan sampai
+  # menumpuk lagi sampai disk penuh. Ganti lewat env: BACKUP_KEEP=20 ./deploy-pm2.sh
+  OLD_BACKUPS=$(ls -1t "$BACKUP_DIR"/"$DB_NAME"-*.sql.gz 2>/dev/null | tail -n +"$((BACKUP_KEEP + 1))" || true)
+  if [ -n "$OLD_BACKUPS" ]; then
+    OLD_COUNT=$(echo "$OLD_BACKUPS" | wc -l)
+    echo "$OLD_BACKUPS" | xargs rm -f
+    ok "Backup lama dihapus: $OLD_COUNT file (menyimpan $BACKUP_KEEP terbaru)"
   fi
 else
   warn "Backup dilewati (--skip-backup)"
