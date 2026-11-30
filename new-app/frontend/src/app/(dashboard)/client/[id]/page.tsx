@@ -1273,8 +1273,7 @@ function TabKehadiran({ pid }: { pid: number }) {
 // ─────────────────────────────────────────────────────────────────────────────
 const STREAM_TYPES = [
   { value: "youtube", label: "YouTube Live" },
-  { value: "rtsp", label: "RTSP (Tapo C310, IP Cam)" },
-  { value: "iframe", label: "Iframe Embed (URL kustom)" },
+  { value: "rtsp", label: "Kamera CCTV (RTSP via STB)" },
 ];
 
 function TabCctv({ pid }: { pid: number }) {
@@ -1328,23 +1327,46 @@ function TabCctv({ pid }: { pid: number }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
         <div>
           <p className="text-sm text-gray-600 font-medium">Kamera CCTV Online</p>
           <p className="text-xs text-gray-400">Klien dapat melihat live stream di menu Monitoring.</p>
         </div>
-        <Button
-          size="sm"
-          disabled={!project?.cctv_stb_host}
-          title={!project?.cctv_stb_host ? "Isi dan simpan Alamat STB (Tailscale) dulu di bawah sebelum menambah kamera" : undefined}
-          onClick={() => { setEditId(null); setForm({ nama: "", stream_url: "", stream_type: "youtube", is_active: true, urutan: 0 }); setShowForm(true); }}
-        >
-          <Plus className="w-3 h-3 mr-1" />Tambah Kamera
-        </Button>
+
+        {/* Alamat STB dan tombol Tambah Kamera berdampingan — isi & simpan STB dulu (kiri)
+            baru tombol di kanan aktif, supaya urutan pengisiannya terlihat jelas. */}
+        <div className="flex flex-wrap items-end gap-2">
+          <div>
+            <Label className="text-xs text-gray-500">Alamat STB (Tailscale)</Label>
+            <div className="flex gap-2">
+              <Input
+                placeholder="100.64.1.5 atau stb-proyek01.tailxxxx.ts.net"
+                value={stbHost}
+                onChange={(e) => setStbHost(e.target.value)}
+                className="text-sm w-56"
+              />
+              <Button size="sm" variant="outline" disabled={savingStbHost} onClick={() => saveStbHost(stbHost)}>
+                Simpan
+              </Button>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            disabled={!project?.cctv_stb_host}
+            title={!project?.cctv_stb_host ? "Isi dan simpan Alamat STB di sebelah kiri dulu sebelum menambah kamera" : undefined}
+            onClick={() => { setEditId(null); setForm({ nama: "", stream_url: "", stream_type: "youtube", is_active: true, urutan: 0 }); setShowForm(true); }}
+          >
+            <Plus className="w-3 h-3 mr-1" />Tambah Kamera
+          </Button>
+        </div>
       </div>
+      <p className="text-xs text-gray-400 -mt-2">
+        Alamat STB = hostname/IP Tailscale STB (Armbian) di lokasi proyek. Server menarik video lewat
+        tailnet privat — alamat ini dan kredensial kamera tidak pernah dikirim ke browser klien.
+      </p>
       {!project?.cctv_stb_host && (
         <p className="text-xs text-amber-600 -mt-2">
-          Isi dan simpan dulu <strong>Alamat STB</strong> di bawah sebelum bisa menambah kamera.
+          Isi dan simpan dulu <strong>Alamat STB</strong> di atas sebelum bisa menambah kamera RTSP.
         </p>
       )}
 
@@ -1352,32 +1374,8 @@ function TabCctv({ pid }: { pid: number }) {
         <p className="font-semibold">Panduan per tipe kamera:</p>
         <ul className="list-disc pl-4 space-y-0.5">
           <li><strong>YouTube Live:</strong> Masukkan URL video YouTube Live (contoh: https://youtu.be/xxxxx)</li>
-          <li><strong>RTSP (IP Cam):</strong> Masukkan URL RTSP kamera. MediaMTX berjalan di STB edge server lokasi proyek (bukan di server ini) dan ditarik lewat tailnet — isi dulu alamat STB di bawah sebelum menambah kamera RTSP.</li>
-          <li><strong>Iframe:</strong> Masukkan URL halaman web yang bisa di-embed.</li>
+          <li><strong>Kamera CCTV (RTSP via STB):</strong> Masukkan URL RTSP kamera. MediaMTX berjalan di STB edge server di lokasi proyek (bukan di server ini) dan video ditarik lewat tailnet Tailscale — isi dulu Alamat STB di atas sebelum menambah kamera jenis ini.</li>
         </ul>
-      </div>
-
-      <div className="bg-white border border-gray-200 rounded-xl px-4 py-3 space-y-2">
-        <p className="text-sm font-semibold text-gray-700">Alamat STB (Tailscale) proyek ini</p>
-        <p className="text-xs text-gray-400">
-          Hostname atau IP Tailscale dari STB (Armbian) yang terpasang di lokasi proyek.
-          Server ini menarik video lewat tailnet privat — alamat ini dan kredensial kamera
-          tidak pernah dikirim ke browser klien.
-        </p>
-        <div className="flex gap-2">
-          <Input
-            placeholder="contoh: stb-proyek01.tailxxxx.ts.net atau 100.64.1.5"
-            value={stbHost}
-            onChange={(e) => setStbHost(e.target.value)}
-            className="text-sm"
-          />
-          <Button size="sm" disabled={savingStbHost} onClick={() => saveStbHost(stbHost)}>
-            Simpan
-          </Button>
-        </div>
-        {!project?.cctv_stb_host && (
-          <p className="text-xs text-red-500">Belum diisi — kamera RTSP belum bisa ditambahkan.</p>
-        )}
       </div>
 
       {/* Live Preview */}
