@@ -63,6 +63,20 @@ function SidebarItem({ item }: { item: NavItem }) {
     }
   }
 
+  if (item.external) {
+    return (
+      <a
+        href={item.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors sidebar-item"
+      >
+        <NavIcon name={item.icon} />
+        <span className="truncate">{item.label}</span>
+      </a>
+    );
+  }
+
   return (
     <Link
       href={item.href}

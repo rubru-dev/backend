@@ -11,6 +11,7 @@ export interface NavItem {
   roles?: string[];    // optional item-level role allowlist
   hideForRoles?: string[]; // sembunyikan item untuk role tertentu (mis. ["PIC Project"])
   superAdminOnly?: boolean; // hanya Super Admin yang bisa melihat & akses item ini
+  external?: boolean; // link keluar aplikasi — dibuka di tab baru, bukan client-side routing
 }
 
 export interface NavGroup {
@@ -78,6 +79,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Social Media Report", href: "/copy-writer/social-report", icon: "FileSpreadsheet", permission: "copy_writer.social_report" },
       { label: "Timeline Konten", href: "/copy-writer/timelines", icon: "CalendarDays", permission: "copy_writer.timelines" },
       { label: "Laporan Harian", href: "/copy-writer/laporan-harian", icon: "ClipboardList", permission: "copy_writer.laporan_harian" },
+      { label: "Analytics by Umami", href: "https://analytics.rubru.id/", icon: "Globe", external: true },
     ],
   },
 
