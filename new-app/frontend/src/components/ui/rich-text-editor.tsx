@@ -5,15 +5,17 @@ import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import Image from "@tiptap/extension-image";
 import Youtube from "@tiptap/extension-youtube";
+import Link from "@tiptap/extension-link";
 import TextAlign from "@tiptap/extension-text-align";
 import Placeholder from "@tiptap/extension-placeholder";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./button";
+import { compressImageFile } from "@/lib/compress-image";
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough,
   Heading1, Heading2, Heading3, List, ListOrdered,
   AlignLeft, AlignCenter, AlignRight, ImageIcon, Youtube as YoutubeIcon,
-  Undo, Redo, Type,
+  Undo, Redo, Type, Link as LinkIcon, Unlink,
 } from "lucide-react";
 
 interface Props {
@@ -26,6 +28,8 @@ export function RichTextEditor({ value, onChange, uploadImageFn }: Props) {
   const imgInputRef = useRef<HTMLInputElement>(null);
   const [ytUrl, setYtUrl] = useState("");
   const [showYt, setShowYt] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [showLink, setShowLink] = useState(false);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -34,6 +38,7 @@ export function RichTextEditor({ value, onChange, uploadImageFn }: Props) {
       Underline,
       Image.configure({ inline: false }),
       Youtube.configure({ controls: true, nocookie: true }),
+      Link.configure({ openOnClick: false, autolink: true }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Placeholder.configure({ placeholder: "Tulis konten artikel di sini..." }),
     ],
@@ -71,7 +76,8 @@ export function RichTextEditor({ value, onChange, uploadImageFn }: Props) {
     const file = e.target.files?.[0];
     if (!file || !uploadImageFn) return;
     try {
-      const url = await uploadImageFn(file);
+      const compressed = await compressImageFile(file);
+      const url = await uploadImageFn(compressed);
       editor!.chain().focus().setImage({ src: url }).run();
     } catch {
       alert("Gagal upload gambar");
@@ -84,6 +90,25 @@ export function RichTextEditor({ value, onChange, uploadImageFn }: Props) {
     editor!.chain().focus().setYoutubeVideo({ src: ytUrl }).run();
     setYtUrl("");
     setShowYt(false);
+  }
+
+  function openLinkInput() {
+    setLinkUrl(editor!.getAttributes("link").href ?? "");
+    setShowLink((v) => !v);
+  }
+
+  function applyLink() {
+    if (!linkUrl) return;
+    const href = /^https?:\/\//i.test(linkUrl) ? linkUrl : `https://${linkUrl}`;
+    editor!.chain().focus().extendMarkRange("link").setLink({ href }).run();
+    setLinkUrl("");
+    setShowLink(false);
+  }
+
+  function removeLink() {
+    editor!.chain().focus().unsetLink().run();
+    setLinkUrl("");
+    setShowLink(false);
   }
 
   return (
@@ -120,6 +145,11 @@ export function RichTextEditor({ value, onChange, uploadImageFn }: Props) {
         {btn(editor.isActive({ textAlign: "right" }), "Align Right", () => editor.chain().focus().setTextAlign("right").run(), <AlignRight size={15} />)}
         <div className="w-px h-5 bg-slate-200 mx-1" />
 
+        {/* Link */}
+        {btn(editor.isActive("link"), "Insert Link", openLinkInput, <LinkIcon size={15} />)}
+        {editor.isActive("link") && btn(false, "Hapus Link", removeLink, <Unlink size={15} />)}
+        <div className="w-px h-5 bg-slate-200 mx-1" />
+
         {/* Image */}
         {uploadImageFn && (
           <>
@@ -138,6 +168,25 @@ export function RichTextEditor({ value, onChange, uploadImageFn }: Props) {
           <YoutubeIcon size={15} />
         </button>
       </div>
+
+      {/* Link URL input */}
+      {showLink && (
+        <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 border-b border-blue-200">
+          <input
+            type="text"
+            value={linkUrl}
+            onChange={(e) => setLinkUrl(e.target.value)}
+            placeholder="Pilih teks dulu, lalu paste/tulis URL (https://...)"
+            className="flex-1 text-sm border border-slate-200 rounded px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-orange-400"
+            onKeyDown={(e) => e.key === "Enter" && applyLink()}
+            autoFocus
+          />
+          <Button type="button" size="sm" className="bg-orange-500 hover:bg-orange-600 text-white" onClick={applyLink}>
+            Terapkan
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setShowLink(false)}>Batal</Button>
+        </div>
+      )}
 
       {/* YouTube embed input */}
       {showYt && (

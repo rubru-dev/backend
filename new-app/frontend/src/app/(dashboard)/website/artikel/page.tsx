@@ -17,6 +17,24 @@ import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FileText, Plus, Trash2, Loader2, Edit2, ImageIcon, Tags, X } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
+import { compressImageFile } from "@/lib/compress-image";
+
+// "YYYY-MM-DDTHH:mm" lokal untuk <input type="datetime-local"> — dari/ke ISO string backend
+function toLocalInput(iso?: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function artikelStatusBadge(item: { is_published: boolean; scheduled_at?: string | null }) {
+  if (!item.is_published) return { label: "Draft", className: "bg-slate-400" };
+  if (item.scheduled_at && new Date(item.scheduled_at) > new Date()) {
+    return { label: `Terjadwal ${new Date(item.scheduled_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}`, className: "bg-amber-500" };
+  }
+  return { label: "Publik", className: "bg-green-500" };
+}
 
 // URL relatif agar melewati proxy Next (/api/v1/* → backend). JANGAN pakai NEXT_PUBLIC_API_URL
 // di sini: nilainya di-bake saat build (mis. http://localhost:8000) dan di browser production
@@ -25,7 +43,7 @@ const STORAGE = "/api/v1";
 
 const emptyForm = {
   judul: "", excerpt: "", konten: "", kategori: "",
-  author: "Tim RubahRumah", read_time: "5", is_published: false,
+  author: "Tim RubahRumah", read_time: "5", is_published: false, scheduled_at: "",
 };
 
 export default function WebsiteArtikelPage() {
@@ -65,24 +83,27 @@ export default function WebsiteArtikelPage() {
     onSuccess: () => { toast.success("Kategori dihapus"); qc.invalidateQueries({ queryKey: ["artikel-kategori"] }); },
   });
 
+  function buildFormData() {
+    const fd = new FormData();
+    Object.entries(form).forEach(([k, v]) => {
+      if (k === "scheduled_at") {
+        fd.append(k, v ? new Date(v as string).toISOString() : "");
+      } else {
+        fd.append(k, String(v));
+      }
+    });
+    if (coverFile) fd.append("cover", coverFile);
+    return fd;
+  }
+
   const createMut = useMutation({
-    mutationFn: () => {
-      const fd = new FormData();
-      Object.entries(form).forEach(([k, v]) => fd.append(k, String(v)));
-      if (coverFile) fd.append("cover", coverFile);
-      return websiteApi.createArtikel(fd);
-    },
+    mutationFn: () => websiteApi.createArtikel(buildFormData()),
     onSuccess: () => { toast.success("Artikel ditambahkan"); qc.invalidateQueries({ queryKey: ["website-artikel"] }); handleClose(); },
     onError: (e: any) => toast.error(e?.response?.data?.detail ?? "Gagal"),
   });
 
   const updateMut = useMutation({
-    mutationFn: () => {
-      const fd = new FormData();
-      Object.entries(form).forEach(([k, v]) => fd.append(k, String(v)));
-      if (coverFile) fd.append("cover", coverFile);
-      return websiteApi.updateArtikel(editing.id, fd);
-    },
+    mutationFn: () => websiteApi.updateArtikel(editing.id, buildFormData()),
     onSuccess: () => { toast.success("Artikel diperbarui"); qc.invalidateQueries({ queryKey: ["website-artikel"] }); handleClose(); },
     onError: (e: any) => toast.error(e?.response?.data?.detail ?? "Gagal"),
   });
@@ -113,6 +134,7 @@ export default function WebsiteArtikelPage() {
       konten: "", kategori: item.kategori,
       author: item.author, read_time: String(item.read_time),
       is_published: item.is_published,
+      scheduled_at: toLocalInput(item.scheduled_at),
     });
     setCoverFile(null);
     setCoverPreview(item.cover_url ? `${STORAGE}${item.cover_url}` : null);
@@ -191,8 +213,8 @@ export default function WebsiteArtikelPage() {
                 <TableCell><Badge variant="outline">{item.kategori}</Badge></TableCell>
                 <TableCell className="text-sm">{item.author}</TableCell>
                 <TableCell>
-                  <Badge className={item.is_published ? "bg-green-500" : "bg-slate-400"}>
-                    {item.is_published ? "Publik" : "Draft"}
+                  <Badge className={artikelStatusBadge(item).className}>
+                    {artikelStatusBadge(item).label}
                   </Badge>
                 </TableCell>
                 <TableCell>
@@ -282,9 +304,10 @@ export default function WebsiteArtikelPage() {
                 </div>
               )}
             </div>
-            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => {
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={async (e) => {
               const f = e.target.files?.[0]; if (!f) return;
-              setCoverFile(f); setCoverPreview(URL.createObjectURL(f));
+              const compressed = await compressImageFile(f);
+              setCoverFile(compressed); setCoverPreview(URL.createObjectURL(compressed));
             }} />
 
             <div className="space-y-1">
@@ -340,6 +363,20 @@ export default function WebsiteArtikelPage() {
               <Switch checked={form.is_published} onCheckedChange={(v) => setForm(f => ({ ...f, is_published: v }))} />
               <Label>Publish (tampilkan di website)</Label>
             </div>
+
+            {form.is_published && (
+              <div className="space-y-1">
+                <Label>Jadwalkan Publish (opsional)</Label>
+                <Input
+                  type="datetime-local"
+                  value={form.scheduled_at}
+                  onChange={(e) => setForm(f => ({ ...f, scheduled_at: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Kosongkan untuk tampil langsung. Isi tanggal/jam di masa depan supaya artikel baru muncul di website otomatis saat waktunya tiba.
+                </p>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={handleClose}>Batal</Button>

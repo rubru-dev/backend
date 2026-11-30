@@ -19,6 +19,22 @@ import { HardHat, Plus, Trash2, Loader2, Edit2, Images, Star } from "lucide-reac
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useAuthStore } from "@/store/authStore";
 
+function toLocalInput(iso?: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function statusBadge(item: { is_published: boolean; scheduled_at?: string | null }) {
+  if (!item.is_published) return { label: "Tidak", className: "bg-slate-400" };
+  if (item.scheduled_at && new Date(item.scheduled_at) > new Date()) {
+    return { label: `Terjadwal ${new Date(item.scheduled_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}`, className: "bg-amber-500" };
+  }
+  return { label: "Ya", className: "bg-green-500" };
+}
+
 // URL relatif agar melewati proxy Next (/api/v1/* → backend). JANGAN pakai NEXT_PUBLIC_API_URL
 // di sini: nilainya di-bake saat build (mis. http://localhost:8000) dan di browser production
 // jadi src gambar yang broken/mixed-content. Path dari backend berbentuk "/storage/...".
@@ -39,7 +55,7 @@ const GROUPS = [
 const emptyForm = {
   nama_klien: "", jenis_jasa: "RENOVASI", lokasi: "", budget: "",
   luas: "", tanggal_mulai: "", tanggal_selesai_estimasi: "",
-  progress: "0", progress_desc: "", status: "Dalam Proses", deskripsi: "", is_published: false,
+  progress: "0", progress_desc: "", status: "Dalam Proses", deskripsi: "", is_published: false, scheduled_at: "",
 };
 
 export default function WebsiteProjekBerjalanPage() {
@@ -67,14 +83,23 @@ export default function WebsiteProjekBerjalanPage() {
     enabled: !!viewItem,
   });
 
+  function buildPayload() {
+    return {
+      ...form,
+      budget: parseFloat(form.budget) || 0,
+      luas: parseFloat(form.luas) || 0,
+      scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : "",
+    };
+  }
+
   const createMut = useMutation({
-    mutationFn: () => websiteApi.createProject({ ...form, budget: parseFloat(form.budget) || 0, luas: parseFloat(form.luas) || 0 }),
+    mutationFn: () => websiteApi.createProject(buildPayload()),
     onSuccess: () => { toast.success("Projek ditambahkan"); qc.invalidateQueries({ queryKey: ["website-project"] }); setOpen(false); },
     onError: (e: any) => toast.error(e?.response?.data?.detail ?? "Gagal"),
   });
 
   const updateMut = useMutation({
-    mutationFn: () => websiteApi.updateProject(editing.id, { ...form, budget: parseFloat(form.budget) || 0, luas: parseFloat(form.luas) || 0 }),
+    mutationFn: () => websiteApi.updateProject(editing.id, buildPayload()),
     onSuccess: () => { toast.success("Projek diperbarui"); qc.invalidateQueries({ queryKey: ["website-project"] }); setOpen(false); setEditing(null); },
     onError: (e: any) => toast.error(e?.response?.data?.detail ?? "Gagal"),
   });
@@ -126,6 +151,7 @@ export default function WebsiteProjekBerjalanPage() {
       status: item.status,
       deskripsi: item.deskripsi ?? "",
       is_published: item.is_published,
+      scheduled_at: toLocalInput(item.scheduled_at),
     });
     setOpen(true);
   }
@@ -190,9 +216,7 @@ export default function WebsiteProjekBerjalanPage() {
                 </TableCell>
                 <TableCell>{item.status}</TableCell>
                 <TableCell>
-                  <Badge className={item.is_published ? "bg-green-500" : "bg-slate-400"}>
-                    {item.is_published ? "Ya" : "Tidak"}
-                  </Badge>
+                  <Badge className={statusBadge(item).className}>{statusBadge(item).label}</Badge>
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-1">
@@ -298,6 +322,13 @@ export default function WebsiteProjekBerjalanPage() {
               <Switch checked={form.is_published} onCheckedChange={(v) => setForm(f => ({ ...f, is_published: v }))} />
               <Label>Tampilkan di website</Label>
             </div>
+            {form.is_published && (
+              <div className="space-y-1">
+                <Label>Jadwalkan Publish (opsional)</Label>
+                <Input type="datetime-local" value={form.scheduled_at} onChange={(e) => setForm(f => ({ ...f, scheduled_at: e.target.value }))} />
+                <p className="text-xs text-muted-foreground">Kosongkan untuk tampil langsung, atau isi tanggal/jam di masa depan.</p>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Batal</Button>

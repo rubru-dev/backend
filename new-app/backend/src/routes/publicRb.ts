@@ -9,6 +9,12 @@ function imgUrl(p: string | null | undefined): string | null {
   return `/storage/${p}`;
 }
 
+// Item dengan scheduled_at di masa depan tetap disembunyikan dari publik meski
+// is_published=true, sampai waktunya tiba — dicek lazily tiap request, tanpa cron job.
+function scheduledGate() {
+  return { OR: [{ scheduled_at: null }, { scheduled_at: { lte: new Date() } }] };
+}
+
 // GET /v1/public/rb/config
 router.get("/config", async (_req, res) => {
   let cfg = await prisma.rbSiteConfig.findFirst();
@@ -35,11 +41,11 @@ router.get("/portfolio", async (req, res) => {
   const per_page = Math.min(50, parseInt(req.query.per_page as string) || 12);
   const jenis_jasa = req.query.jenis_jasa as string | undefined;
 
-  const where: Record<string, unknown> = { is_published: true };
+  const where: Record<string, unknown> = { is_published: true, ...scheduledGate() };
   if (jenis_jasa) where.jenis_jasa = jenis_jasa;
 
   // Include SELESAI projects as portfolio items too
-  const projectWhere: Record<string, unknown> = { is_published: true, status: "SELESAI" };
+  const projectWhere: Record<string, unknown> = { is_published: true, status: "SELESAI", ...scheduledGate() };
   if (jenis_jasa) projectWhere.jenis_jasa = jenis_jasa;
 
   const [portfolios, totalPortfolio, selesaiProjects] = await Promise.all([
@@ -103,8 +109,8 @@ router.get("/portfolio", async (req, res) => {
 // GET /v1/public/rb/portfolio/:slug
 router.get("/portfolio/:slug", async (req, res) => {
   // Try RbPortfolio first, then fall back to SELESAI RbProject
-  const item = await prisma.rbPortfolio.findUnique({
-    where: { slug: req.params.slug, is_published: true },
+  const item = await prisma.rbPortfolio.findFirst({
+    where: { slug: req.params.slug, is_published: true, ...scheduledGate() },
     include: { images: { orderBy: [{ group: "asc" }, { sort_order: "asc" }] } },
   });
   if (item) {
@@ -126,8 +132,8 @@ router.get("/portfolio/:slug", async (req, res) => {
     });
   }
   // Fall back to SELESAI project
-  const proj = await prisma.rbProject.findUnique({
-    where: { slug: req.params.slug, is_published: true },
+  const proj = await prisma.rbProject.findFirst({
+    where: { slug: req.params.slug, is_published: true, ...scheduledGate() },
     include: { images: { orderBy: [{ group: "asc" }, { sort_order: "asc" }] } },
   });
   if (!proj || proj.status !== "SELESAI") return res.status(404).json({ detail: "Portfolio tidak ditemukan" });
@@ -157,7 +163,7 @@ router.get("/project", async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page as string) || 1);
   const per_page = Math.min(50, parseInt(req.query.per_page as string) || 12);
 
-  const where = { is_published: true };
+  const where = { is_published: true, ...scheduledGate() };
 
   const [items, total] = await Promise.all([
     prisma.rbProject.findMany({
@@ -189,8 +195,8 @@ router.get("/project", async (req, res) => {
 
 // GET /v1/public/rb/project/:slug
 router.get("/project/:slug", async (req, res) => {
-  const item = await prisma.rbProject.findUnique({
-    where: { slug: req.params.slug, is_published: true },
+  const item = await prisma.rbProject.findFirst({
+    where: { slug: req.params.slug, is_published: true, ...scheduledGate() },
     include: { images: { orderBy: [{ group: "asc" }, { sort_order: "asc" }] } },
   });
   if (!item) return res.status(404).json({ detail: "Projek tidak ditemukan" });
@@ -216,7 +222,7 @@ router.get("/project/:slug", async (req, res) => {
 router.get("/artikel/kategori", async (_req, res) => {
   const rows = await prisma.rbArtikel.groupBy({
     by: ["kategori"],
-    where: { is_published: true },
+    where: { is_published: true, ...scheduledGate() },
     orderBy: { _count: { kategori: "desc" } },
   });
   res.json({ data: rows.map((r) => r.kategori) });
@@ -229,13 +235,17 @@ router.get("/artikel", async (req, res) => {
   const kategori = req.query.kategori as string | undefined;
   const search = req.query.search as string | undefined;
 
-  const where: Record<string, unknown> = { is_published: true };
+  // search juga pakai OR → ditaruh di array AND terpisah supaya tidak tabrakan
+  // dengan OR milik scheduledGate() (keduanya tetap wajib terpenuhi/di-AND-kan).
+  const where: Record<string, unknown> = { is_published: true, AND: [scheduledGate()] };
   if (kategori) where.kategori = kategori;
   if (search) {
-    where.OR = [
-      { judul: { contains: search, mode: "insensitive" } },
-      { excerpt: { contains: search, mode: "insensitive" } },
-    ];
+    (where.AND as unknown[]).push({
+      OR: [
+        { judul: { contains: search, mode: "insensitive" } },
+        { excerpt: { contains: search, mode: "insensitive" } },
+      ],
+    });
   }
 
   const [items, total] = await Promise.all([
@@ -264,8 +274,8 @@ router.get("/artikel", async (req, res) => {
 
 // GET /v1/public/rb/artikel/:slug
 router.get("/artikel/:slug", async (req, res) => {
-  const item = await prisma.rbArtikel.findUnique({
-    where: { slug: req.params.slug, is_published: true },
+  const item = await prisma.rbArtikel.findFirst({
+    where: { slug: req.params.slug, is_published: true, ...scheduledGate() },
   });
   if (!item) return res.status(404).json({ detail: "Artikel tidak ditemukan" });
   res.json({ data: { ...item, cover_url: imgUrl(item.cover_path) } });

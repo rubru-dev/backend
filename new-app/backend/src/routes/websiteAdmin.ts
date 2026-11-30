@@ -75,8 +75,8 @@ function makeUpload(dest: string) {
     }),
     limits: { fileSize: 10 * 1024 * 1024 },
     fileFilter: (_req, file, cb) => {
-      if (["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)) cb(null, true);
-      else cb(new Error("Hanya JPG, PNG, WEBP yang diizinkan"));
+      if (/^image\//i.test(file.mimetype)) cb(null, true);
+      else cb(new Error("Hanya file gambar yang diizinkan"));
     },
   });
 }
@@ -400,7 +400,7 @@ router.get("/portfolio/:id", async (req, res) => {
 });
 
 router.post("/portfolio", async (req, res) => {
-  const { nama_klien, jenis_jasa, deskripsi, budget, luas, tanggal_selesai, is_published, sort_order } = req.body;
+  const { nama_klien, jenis_jasa, deskripsi, budget, luas, tanggal_selesai, is_published, sort_order, scheduled_at } = req.body;
   if (!nama_klien || !jenis_jasa || !tanggal_selesai) {
     return res.status(400).json({ detail: "nama_klien, jenis_jasa, tanggal_selesai wajib diisi" });
   }
@@ -420,6 +420,7 @@ router.post("/portfolio", async (req, res) => {
       luas: luas ? parseFloat(luas) : 0,
       tanggal_selesai: new Date(tanggal_selesai),
       is_published: is_published === true || is_published === "true",
+      scheduled_at: scheduled_at ? new Date(scheduled_at) : null,
       sort_order: sort_order ? parseInt(sort_order) : 0,
     },
   });
@@ -428,7 +429,7 @@ router.post("/portfolio", async (req, res) => {
 
 router.patch("/portfolio/:id", async (req, res) => {
   const id = BigInt(req.params.id);
-  const { nama_klien, jenis_jasa, deskripsi, budget, luas, tanggal_selesai, is_published, sort_order } = req.body;
+  const { nama_klien, jenis_jasa, deskripsi, budget, luas, tanggal_selesai, is_published, sort_order, scheduled_at } = req.body;
   const update: Record<string, unknown> = { updated_at: new Date() };
   if (nama_klien !== undefined) update.nama_klien = nama_klien;
   if (jenis_jasa !== undefined) update.jenis_jasa = jenis_jasa;
@@ -438,6 +439,7 @@ router.patch("/portfolio/:id", async (req, res) => {
   if (tanggal_selesai !== undefined) update.tanggal_selesai = new Date(tanggal_selesai);
   if (is_published !== undefined) update.is_published = is_published === true || is_published === "true";
   if (sort_order !== undefined) update.sort_order = parseInt(sort_order);
+  if (scheduled_at !== undefined) update.scheduled_at = scheduled_at ? new Date(scheduled_at) : null;
   const item = await prisma.rbPortfolio.update({ where: { id }, data: update });
   res.json({ data: { ...item, budget: Number(item.budget), luas: Number(item.luas) } });
 });
@@ -543,7 +545,7 @@ router.get("/project/:id", async (req, res) => {
 });
 
 router.post("/project", async (req, res) => {
-  const { nama_klien, jenis_jasa, lokasi, budget, luas, tanggal_mulai, tanggal_selesai_estimasi, progress, progress_desc, status, deskripsi, is_published } = req.body;
+  const { nama_klien, jenis_jasa, lokasi, budget, luas, tanggal_mulai, tanggal_selesai_estimasi, progress, progress_desc, status, deskripsi, is_published, scheduled_at } = req.body;
   if (!nama_klien || !jenis_jasa || !tanggal_mulai) {
     return res.status(400).json({ detail: "nama_klien, jenis_jasa, tanggal_mulai wajib diisi" });
   }
@@ -566,6 +568,7 @@ router.post("/project", async (req, res) => {
       status: status || "Dalam Proses",
       deskripsi: deskripsi || null,
       is_published: is_published === true || is_published === "true",
+      scheduled_at: scheduled_at ? new Date(scheduled_at) : null,
     },
   });
   res.json({ data: { ...item, budget: Number(item.budget), luas: Number(item.luas) } });
@@ -573,7 +576,7 @@ router.post("/project", async (req, res) => {
 
 router.patch("/project/:id", async (req, res) => {
   const id = BigInt(req.params.id);
-  const { nama_klien, jenis_jasa, lokasi, budget, luas, tanggal_mulai, tanggal_selesai_estimasi, progress, progress_desc, status, deskripsi, is_published } = req.body;
+  const { nama_klien, jenis_jasa, lokasi, budget, luas, tanggal_mulai, tanggal_selesai_estimasi, progress, progress_desc, status, deskripsi, is_published, scheduled_at } = req.body;
   const update: Record<string, unknown> = { updated_at: new Date() };
   if (nama_klien !== undefined) update.nama_klien = nama_klien;
   if (jenis_jasa !== undefined) update.jenis_jasa = jenis_jasa;
@@ -587,6 +590,7 @@ router.patch("/project/:id", async (req, res) => {
   if (status !== undefined) update.status = status;
   if (deskripsi !== undefined) update.deskripsi = deskripsi || null;
   if (is_published !== undefined) update.is_published = is_published === true || is_published === "true";
+  if (scheduled_at !== undefined) update.scheduled_at = scheduled_at ? new Date(scheduled_at) : null;
   const item = await prisma.rbProject.update({ where: { id }, data: update });
   res.json({ data: { ...item, budget: Number(item.budget), luas: Number(item.luas) } });
 });
@@ -676,7 +680,7 @@ router.get("/artikel", async (req, res) => {
       select: {
         id: true, slug: true, judul: true, excerpt: true, cover_path: true,
         kategori: true, author: true, read_time: true,
-        is_published: true, published_at: true, created_at: true, updated_at: true,
+        is_published: true, published_at: true, scheduled_at: true, created_at: true, updated_at: true,
       },
       orderBy: { created_at: "desc" },
       skip: (page - 1) * per_page,
@@ -699,7 +703,7 @@ router.get("/artikel/:id", async (req, res) => {
 });
 
 router.post("/artikel", artikelUpload.single("cover"), async (req, res) => {
-  const { judul, excerpt, konten, kategori, author, read_time, is_published } = req.body;
+  const { judul, excerpt, konten, kategori, author, read_time, is_published, scheduled_at } = req.body;
   if (!judul || !konten || !kategori) {
     return res.status(400).json({ detail: "judul, konten, kategori wajib diisi" });
   }
@@ -718,6 +722,7 @@ router.post("/artikel", artikelUpload.single("cover"), async (req, res) => {
       read_time: read_time ? parseInt(read_time) : 5,
       is_published: publish,
       published_at: publish ? new Date() : null,
+      scheduled_at: scheduled_at ? new Date(scheduled_at) : null,
     },
   });
   res.json({ data: { ...item, cover_url: imgUrl(item.cover_path) } });
@@ -728,7 +733,7 @@ router.patch("/artikel/:id", artikelUpload.single("cover"), async (req, res) => 
   const existing = await prisma.rbArtikel.findUnique({ where: { id } });
   if (!existing) return res.status(404).json({ detail: "Artikel tidak ditemukan" });
 
-  const { judul, excerpt, konten, kategori, author, read_time, is_published } = req.body;
+  const { judul, excerpt, konten, kategori, author, read_time, is_published, scheduled_at } = req.body;
   const update: Record<string, unknown> = { updated_at: new Date() };
   if (judul !== undefined) update.judul = judul;
   if (excerpt !== undefined) update.excerpt = excerpt || null;
@@ -742,6 +747,7 @@ router.patch("/artikel/:id", artikelUpload.single("cover"), async (req, res) => 
     if (publish && !existing.published_at) update.published_at = new Date();
     if (!publish) update.published_at = null;
   }
+  if (scheduled_at !== undefined) update.scheduled_at = scheduled_at ? new Date(scheduled_at) : null;
   if (req.file) {
     if (existing.cover_path) {
       const old = path.resolve(config.storagePath, existing.cover_path);

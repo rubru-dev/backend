@@ -18,6 +18,22 @@ import { Briefcase, Plus, Trash2, Loader2, Edit2, Images, Star } from "lucide-re
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useAuthStore } from "@/store/authStore";
 
+function toLocalInput(iso?: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function statusBadge(item: { is_published: boolean; scheduled_at?: string | null }) {
+  if (!item.is_published) return { label: "Draft", className: "bg-slate-400" };
+  if (item.scheduled_at && new Date(item.scheduled_at) > new Date()) {
+    return { label: `Terjadwal ${new Date(item.scheduled_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}`, className: "bg-amber-500" };
+  }
+  return { label: "Publik", className: "bg-green-500" };
+}
+
 // URL relatif agar melewati proxy Next (/api/v1/* → backend). JANGAN pakai NEXT_PUBLIC_API_URL
 // di sini: nilainya di-bake saat build (mis. http://localhost:8000) dan di browser production
 // jadi src gambar yang broken/mixed-content. Path dari backend berbentuk "/storage/...".
@@ -32,7 +48,7 @@ const GROUPS = [
 
 const emptyForm = {
   nama_klien: "", jenis_jasa: "RENOVASI", deskripsi: "", budget: "",
-  luas: "", tanggal_selesai: "", is_published: false, sort_order: "0",
+  luas: "", tanggal_selesai: "", is_published: false, sort_order: "0", scheduled_at: "",
 };
 
 export default function WebsitePortofolioPage() {
@@ -60,14 +76,23 @@ export default function WebsitePortofolioPage() {
     enabled: !!viewItem,
   });
 
+  function buildPayload() {
+    return {
+      ...form,
+      budget: parseFloat(form.budget) || 0,
+      luas: parseFloat(form.luas) || 0,
+      scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : "",
+    };
+  }
+
   const createMut = useMutation({
-    mutationFn: () => websiteApi.createPortfolio({ ...form, budget: parseFloat(form.budget) || 0, luas: parseFloat(form.luas) || 0 }),
+    mutationFn: () => websiteApi.createPortfolio(buildPayload()),
     onSuccess: () => { toast.success("Portofolio ditambahkan"); qc.invalidateQueries({ queryKey: ["website-portfolio"] }); setOpen(false); },
     onError: (e: any) => toast.error(e?.response?.data?.detail ?? "Gagal"),
   });
 
   const updateMut = useMutation({
-    mutationFn: () => websiteApi.updatePortfolio(editing.id, { ...form, budget: parseFloat(form.budget) || 0, luas: parseFloat(form.luas) || 0 }),
+    mutationFn: () => websiteApi.updatePortfolio(editing.id, buildPayload()),
     onSuccess: () => { toast.success("Portofolio diperbarui"); qc.invalidateQueries({ queryKey: ["website-portfolio"] }); setOpen(false); setEditing(null); },
     onError: (e: any) => toast.error(e?.response?.data?.detail ?? "Gagal"),
   });
@@ -116,6 +141,7 @@ export default function WebsitePortofolioPage() {
       tanggal_selesai: item.tanggal_selesai?.split("T")[0] ?? "",
       is_published: item.is_published,
       sort_order: String(item.sort_order),
+      scheduled_at: toLocalInput(item.scheduled_at),
     });
     setOpen(true);
   }
@@ -172,9 +198,7 @@ export default function WebsitePortofolioPage() {
                 <TableCell>{item.luas}</TableCell>
                 <TableCell>Rp {Number(item.budget).toLocaleString("id-ID")}</TableCell>
                 <TableCell>
-                  <Badge className={item.is_published ? "bg-green-500" : "bg-slate-400"}>
-                    {item.is_published ? "Publik" : "Draft"}
-                  </Badge>
+                  <Badge className={statusBadge(item).className}>{statusBadge(item).label}</Badge>
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-1">
@@ -253,6 +277,13 @@ export default function WebsitePortofolioPage() {
               <Switch checked={form.is_published} onCheckedChange={(v) => setForm(f => ({ ...f, is_published: v }))} />
               <Label>Tampilkan di website (Publik)</Label>
             </div>
+            {form.is_published && (
+              <div className="space-y-1">
+                <Label>Jadwalkan Publish (opsional)</Label>
+                <Input type="datetime-local" value={form.scheduled_at} onChange={(e) => setForm(f => ({ ...f, scheduled_at: e.target.value }))} />
+                <p className="text-xs text-muted-foreground">Kosongkan untuk tampil langsung, atau isi tanggal/jam di masa depan.</p>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Batal</Button>
