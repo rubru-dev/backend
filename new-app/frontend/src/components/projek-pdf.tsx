@@ -118,6 +118,17 @@ function fmtDate(d: string | null | undefined) {
   return new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
 }
 
+// react-pdf tidak bisa memecah sebuah View flexWrap:"wrap" ke halaman baru dengan andal
+// (seluruh grid diukur jadi satu blok oleh Yoga sebelum paginasi) — grid foto yang
+// panjang akan tetap meluber walau parent-nya wrap={true}. Dipecah manual jadi baris
+// tetap (tanpa flexWrap) supaya tiap baris adalah blok biasa yang bisa di-page-break.
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+const FOTOS_PER_ROW = 7;
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 export interface PdfTask {
   nama_pekerjaan: string;
@@ -194,10 +205,12 @@ function TaskTable({ tasks }: { tasks: PdfTask[] }) {
                 </View>
               </View>
               {t.fotos && t.fotos.length > 0 && (
-                <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", paddingHorizontal: 6, paddingTop: 3, paddingBottom: 5, borderBottomWidth: 1, borderBottomColor: "#e7e5e4", backgroundColor: rowBg }}>
-                  {t.fotos.map((foto, fi) => (
-                    <View key={fi} wrap={false}>
-                      <Image style={{ width: 58, height: 58, margin: 2, borderRadius: 2, objectFit: "contain" }} src={foto} />
+                <View style={{ paddingHorizontal: 6, paddingTop: 3, paddingBottom: 5, borderBottomWidth: 1, borderBottomColor: "#e7e5e4", backgroundColor: rowBg }}>
+                  {chunk(t.fotos, FOTOS_PER_ROW).map((fotoRow, ri) => (
+                    <View key={ri} style={{ flexDirection: "row", alignItems: "flex-start" }} wrap={false}>
+                      {fotoRow.map((foto, fi) => (
+                        <Image key={fi} style={{ width: 58, height: 58, margin: 2, borderRadius: 2, objectFit: "contain" }} src={foto} />
+                      ))}
                     </View>
                   ))}
                 </View>
