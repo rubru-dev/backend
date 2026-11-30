@@ -1333,10 +1333,20 @@ function TabCctv({ pid }: { pid: number }) {
           <p className="text-sm text-gray-600 font-medium">Kamera CCTV Online</p>
           <p className="text-xs text-gray-400">Klien dapat melihat live stream di menu Monitoring.</p>
         </div>
-        <Button size="sm" onClick={() => { setEditId(null); setForm({ nama: "", stream_url: "", stream_type: "youtube", is_active: true, urutan: 0 }); setShowForm(true); }}>
+        <Button
+          size="sm"
+          disabled={!project?.cctv_stb_host}
+          title={!project?.cctv_stb_host ? "Isi dan simpan Alamat STB (Tailscale) dulu di bawah sebelum menambah kamera" : undefined}
+          onClick={() => { setEditId(null); setForm({ nama: "", stream_url: "", stream_type: "youtube", is_active: true, urutan: 0 }); setShowForm(true); }}
+        >
           <Plus className="w-3 h-3 mr-1" />Tambah Kamera
         </Button>
       </div>
+      {!project?.cctv_stb_host && (
+        <p className="text-xs text-amber-600 -mt-2">
+          Isi dan simpan dulu <strong>Alamat STB</strong> di bawah sebelum bisa menambah kamera.
+        </p>
+      )}
 
       <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-700 space-y-1">
         <p className="font-semibold">Panduan per tipe kamera:</p>
