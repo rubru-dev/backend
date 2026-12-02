@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CameraPlayer } from "@/components/camera-player";
+import { CameraControls } from "@/components/camera-controls";
 import { useAuthStore } from "@/store/authStore";
 import {
   ArrowLeft, Plus, Trash2, Pencil, Save, X, Upload, Image as ImageIcon,
@@ -1409,10 +1410,13 @@ function TabCctv({ pid }: { pid: number }) {
                       referrerPolicy="strict-origin-when-cross-origin"
                     />
                   ) : s.stream_type === "rtsp" ? (
-                    <CameraPlayer
-                      className="aspect-video"
-                      src={`/api/v1/client/projects/${pid}/cctv/${s.id}/hls/index.m3u8`}
-                    />
+                    <>
+                      <CameraPlayer
+                        className="aspect-video"
+                        src={`/api/v1/client/projects/${pid}/cctv/${s.id}/hls/index.m3u8`}
+                      />
+                      <CameraControls pid={pid} sid={s.id} />
+                    </>
                   ) : (
                     <div className="aspect-video flex flex-col items-center justify-center text-gray-400 text-xs gap-2 px-4 text-center">
                       <p className="text-gray-300 font-medium">Stream tidak dikenal</p>

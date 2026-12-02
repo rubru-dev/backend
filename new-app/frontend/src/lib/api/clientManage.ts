@@ -71,4 +71,12 @@ export const clientApi = {
   createCctv: (pid: number, data: any) => apiClient.post(`/client/projects/${pid}/cctv`, data).then((r) => r.data),
   updateCctv: (pid: number, sid: number, data: any) => apiClient.patch(`/client/projects/${pid}/cctv/${sid}`, data).then((r) => r.data),
   deleteCctv: (pid: number, sid: number) => apiClient.delete(`/client/projects/${pid}/cctv/${sid}`).then((r) => r.data),
+
+  // ── CCTV PTZ & IR (ONVIF) ─────────────────────────────────────────────────
+  ptzMove: (pid: number, sid: number, pan: number, tilt: number) =>
+    apiClient.post(`/client/projects/${pid}/cctv/${sid}/ptz`, { pan, tilt }).then((r) => r.data),
+  ptzStop: (pid: number, sid: number) => apiClient.post(`/client/projects/${pid}/cctv/${sid}/ptz/stop`).then((r) => r.data),
+  getIr: (pid: number, sid: number) => apiClient.get(`/client/projects/${pid}/cctv/${sid}/ir`).then((r) => r.data),
+  setIr: (pid: number, sid: number, mode: "ON" | "OFF" | "AUTO") =>
+    apiClient.post(`/client/projects/${pid}/cctv/${sid}/ir`, { mode }).then((r) => r.data),
 };

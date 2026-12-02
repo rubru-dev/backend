@@ -845,6 +845,7 @@ router.delete("/projects/:id/invoices/:invId/assign", async (req: Request, res: 
 // bukan di server backend ini. Admin hanya menyimpan konfigurasi; registrasi path ke
 // MediaMTX dilakukan lewat tailnet. Lihat lib/mediamtx.ts untuk detail arsitekturnya.
 import { registerPath, replacePath, removePath, adminProxyHlsUrl, fetchHlsFile } from "../lib/mediamtx";
+import { cameraHostFromRtspUrl, ptzMove, ptzStop, getIrCutFilter, setIrCutFilter } from "../lib/onvif";
 
 router.get("/projects/:id/cctv", requirePermission("client", "view"), async (req: Request, res: Response) => {
   const id = BigInt(req.params.id);
@@ -962,6 +963,74 @@ router.delete("/projects/:id/cctv/:sid", requirePermission("client", "manage"), 
     }
   }
   return res.json({ message: "CCTV stream berhasil dihapus" });
+});
+
+// ── PTZ & IR CUT FILTER (ONVIF) ─────────────────────────────────────────────────
+// Berbeda dari jalur video (proxy lewat MediaMTX di STB): backend menghubungi IP LAN
+// kamera LANGSUNG lewat subnet route Tailscale yang di-advertise STB (`tailscale up
+// --advertise-routes=<subnet LAN kamera>`, di-approve di admin console Tailscale).
+// Lihat lib/onvif.ts. Kamera harus di subnet yang sama dengan yang di-advertise STB.
+async function getCctvCameraHost(id: bigint, sid: bigint) {
+  const stream = await (prisma as any).clientPortalCctvStream.findFirst({
+    where: { id: sid, project_id: id, stream_type: "rtsp" },
+  });
+  if (!stream) return null;
+  return cameraHostFromRtspUrl(stream.stream_url);
+}
+
+router.post("/projects/:id/cctv/:sid/ptz", requirePermission("client", "manage"), async (req: Request, res: Response) => {
+  const id = BigInt(req.params.id);
+  const sid = BigInt(req.params.sid);
+  const { pan, tilt } = req.body;
+  const host = await getCctvCameraHost(id, sid);
+  if (!host) return res.status(404).json({ detail: "Stream RTSP tidak ditemukan" });
+  try {
+    await ptzMove(host, Number(pan) || 0, Number(tilt) || 0);
+    return res.json({ message: "ok" });
+  } catch (err) {
+    return res.status(502).json({ detail: `Gagal mengirim perintah PTZ: ${(err as Error).message}` });
+  }
+});
+
+router.post("/projects/:id/cctv/:sid/ptz/stop", requirePermission("client", "manage"), async (req: Request, res: Response) => {
+  const id = BigInt(req.params.id);
+  const sid = BigInt(req.params.sid);
+  const host = await getCctvCameraHost(id, sid);
+  if (!host) return res.status(404).json({ detail: "Stream RTSP tidak ditemukan" });
+  try {
+    await ptzStop(host);
+    return res.json({ message: "ok" });
+  } catch (err) {
+    return res.status(502).json({ detail: `Gagal menghentikan PTZ: ${(err as Error).message}` });
+  }
+});
+
+router.get("/projects/:id/cctv/:sid/ir", requirePermission("client", "view"), async (req: Request, res: Response) => {
+  const id = BigInt(req.params.id);
+  const sid = BigInt(req.params.sid);
+  const host = await getCctvCameraHost(id, sid);
+  if (!host) return res.status(404).json({ detail: "Stream RTSP tidak ditemukan" });
+  try {
+    const mode = await getIrCutFilter(host);
+    return res.json({ mode });
+  } catch (err) {
+    return res.status(502).json({ detail: `Gagal membaca mode IR: ${(err as Error).message}` });
+  }
+});
+
+router.post("/projects/:id/cctv/:sid/ir", requirePermission("client", "manage"), async (req: Request, res: Response) => {
+  const id = BigInt(req.params.id);
+  const sid = BigInt(req.params.sid);
+  const { mode } = req.body;
+  if (!["ON", "OFF", "AUTO"].includes(mode)) return res.status(400).json({ detail: "mode harus ON, OFF, atau AUTO" });
+  const host = await getCctvCameraHost(id, sid);
+  if (!host) return res.status(404).json({ detail: "Stream RTSP tidak ditemukan" });
+  try {
+    await setIrCutFilter(host, mode);
+    return res.json({ message: "ok" });
+  } catch (err) {
+    return res.status(502).json({ detail: `Gagal mengubah mode IR: ${(err as Error).message}` });
+  }
 });
 
 // GET /projects/:id/cctv/:sid/hls/* — proxy preview untuk ADMIN internal (dashboard).
