@@ -23,13 +23,16 @@ function hlsBase(stbHost?: string | null): string {
   return stbHost ? `http://${stbHost}:8888` : config.mediamtxHlsBaseUrl;
 }
 
-function internalAuthQuery(): string {
-  if (!config.mediamtxInternalUser) return "";
-  const params = new URLSearchParams({
-    user: config.mediamtxInternalUser,
-    pass: config.mediamtxInternalPass,
-  });
-  return `?${params.toString()}`;
+/**
+ * Auth internal MediaMTX lewat Basic Auth header — TERVERIFIKASI (2026-12-02) di STB
+ * nyata bahwa auth lewat query string (?user=&pass=) ditolak 401 oleh MediaMTX v1.22,
+ * sedangkan header `Authorization: Basic ...` konsisten berhasil (baik untuk endpoint
+ * API :9997 maupun HLS :8888). Dipakai untuk semua request ke MediaMTX, bukan query param.
+ */
+function internalAuthHeaders(): Record<string, string> {
+  if (!config.mediamtxInternalUser) return {};
+  const token = Buffer.from(`${config.mediamtxInternalUser}:${config.mediamtxInternalPass}`).toString("base64");
+  return { Authorization: `Basic ${token}` };
 }
 
 /**
@@ -46,7 +49,7 @@ const RTSP_ANY_PORT = true;
 export async function registerPath(stbHost: string | null | undefined, streamPath: string, rtspUrl: string): Promise<void> {
   const res = await fetch(`${apiBase(stbHost)}/v3/config/paths/add/${streamPath}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...internalAuthHeaders() },
     body: JSON.stringify({ source: rtspUrl, sourceOnDemand: true, rtspAnyPort: RTSP_ANY_PORT }),
   });
   if (!res.ok) {
@@ -59,7 +62,7 @@ export async function registerPath(stbHost: string | null | undefined, streamPat
 export async function replacePath(stbHost: string | null | undefined, streamPath: string, rtspUrl: string): Promise<void> {
   const res = await fetch(`${apiBase(stbHost)}/v3/config/paths/replace/${streamPath}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...internalAuthHeaders() },
     body: JSON.stringify({ source: rtspUrl, sourceOnDemand: true, rtspAnyPort: RTSP_ANY_PORT }),
   });
   if (!res.ok) {
@@ -72,6 +75,7 @@ export async function replacePath(stbHost: string | null | undefined, streamPath
 export async function removePath(stbHost: string | null | undefined, streamPath: string): Promise<void> {
   const res = await fetch(`${apiBase(stbHost)}/v3/config/paths/delete/${streamPath}`, {
     method: "DELETE",
+    headers: { ...internalAuthHeaders() },
   });
   if (!res.ok && res.status !== 404) {
     const body = await res.text().catch(() => "");
@@ -106,8 +110,8 @@ export async function fetchHlsFile(
   streamPath: string,
   subPath: string
 ): Promise<{ status: number; contentType: string | null; body: Buffer } | null> {
-  const url = `${hlsBase(stbHost)}/${streamPath}/${subPath}${internalAuthQuery()}`;
-  const res = await fetch(url);
+  const url = `${hlsBase(stbHost)}/${streamPath}/${subPath}`;
+  const res = await fetch(url, { headers: internalAuthHeaders() });
   if (!res.ok) return { status: res.status, contentType: null, body: Buffer.alloc(0) };
   const body = Buffer.from(await res.arrayBuffer());
   return { status: res.status, contentType: res.headers.get("content-type"), body };
