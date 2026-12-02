@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { CameraPlayer } from "@/components/camera-player";
 import { useAuthStore } from "@/store/authStore";
 import {
   ArrowLeft, Plus, Trash2, Pencil, Save, X, Upload, Image as ImageIcon,
@@ -1390,7 +1391,7 @@ function TabCctv({ pid }: { pid: number }) {
                   return ytMatch ? `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1&mute=1` : null;
                 }
                 if (s.stream_type === "iframe") return s.stream_url;
-                return null; // rtsp handled separately
+                return null; // rtsp handled separately via CameraPlayer (hls.js)
               })();
               return (
                 <div key={s.id} className="border rounded-xl overflow-hidden bg-black">
@@ -1407,10 +1408,14 @@ function TabCctv({ pid }: { pid: number }) {
                       allow="autoplay; encrypted-media"
                       referrerPolicy="strict-origin-when-cross-origin"
                     />
+                  ) : s.stream_type === "rtsp" ? (
+                    <CameraPlayer
+                      className="aspect-video"
+                      src={`/api/v1/client/projects/${pid}/cctv/${s.id}/hls/index.m3u8`}
+                    />
                   ) : (
                     <div className="aspect-video flex flex-col items-center justify-center text-gray-400 text-xs gap-2 px-4 text-center">
-                      <p className="text-gray-300 font-medium">Stream RTSP</p>
-                      <p>Untuk menonton RTSP di browser, jalankan MediaMTX di backend.</p>
+                      <p className="text-gray-300 font-medium">Stream tidak dikenal</p>
                       <code className="bg-gray-800 px-2 py-1 rounded text-[10px] text-green-400 break-all">{s.stream_url}</code>
                     </div>
                   )}
