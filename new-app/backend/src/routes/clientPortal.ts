@@ -698,7 +698,8 @@ router.get("/cctv/:streamId/*", async (req: Request, res: Response) => {
   if (!stream.project.cctv_stb_host) return res.status(503).end();
 
   try {
-    const upstream = await fetchHlsFile(stream.project.cctv_stb_host, stream.stream_path, subPath);
+    const qs = new URLSearchParams(req.query as Record<string, string>).toString();
+    const upstream = await fetchHlsFile(stream.project.cctv_stb_host, stream.stream_path, subPath, qs);
     if (!upstream || upstream.status >= 400) return res.status(upstream?.status ?? 502).end();
     res.set("Cache-Control", "no-store");
     if (upstream.contentType) res.set("Content-Type", upstream.contentType);

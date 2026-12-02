@@ -108,9 +108,13 @@ export function adminProxyHlsUrl(projectId: bigint | number, streamId: bigint | 
 export async function fetchHlsFile(
   stbHost: string | null | undefined,
   streamPath: string,
-  subPath: string
+  subPath: string,
+  queryString?: string
 ): Promise<{ status: number; contentType: string | null; body: Buffer } | null> {
-  const url = `${hlsBase(stbHost)}/${streamPath}/${subPath}`;
+  // queryString wajib diteruskan apa adanya (mis. `?session=...`) — MediaMTX memakainya
+  // untuk melacak sesi HLS pada request sub-playlist/segmen setelah playlist utama
+  // dimuat; tanpa ini request berikutnya ditolak 401 walau kredensial tetap benar.
+  const url = `${hlsBase(stbHost)}/${streamPath}/${subPath}${queryString ? `?${queryString}` : ""}`;
   const res = await fetch(url, { headers: internalAuthHeaders() });
   if (!res.ok) return { status: res.status, contentType: null, body: Buffer.alloc(0) };
   const body = Buffer.from(await res.arrayBuffer());
