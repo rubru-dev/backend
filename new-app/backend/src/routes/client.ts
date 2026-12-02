@@ -166,6 +166,7 @@ async function projectDetail(p: any, includeConnections = true) {
       status_proyek: live.status_proyek,
     } : null,
     catatan: p.catatan,
+    cctv_stb_host: p.cctv_stb_host,
     created_at: p.created_at,
     lead: p.lead ? { id: p.lead.id, nama: p.lead.nama, nomor_telepon: p.lead.nomor_telepon } : null,
     account: p.lead?.client_portal_account
