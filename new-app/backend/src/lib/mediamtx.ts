@@ -32,12 +32,22 @@ function internalAuthQuery(): string {
   return `?${params.toString()}`;
 }
 
+/**
+ * rtspAnyPort: true — beberapa kamera IP murah (termasuk kamera uji proyek ini, V380
+ * dual-lens dengan RTSP hasil aktivasi ceshi.ini) tidak mengirim server port yang valid
+ * di respons SETUP RTSP-nya. Tanpa ini, MediaMTX gagal dengan "server ports have not
+ * been provided" dan source selalu timeout. Tradeoff keamanan (MediaMTX sendiri
+ * menandai ini "security issue") diterima di sini karena STB hanya menjangkau kamera
+ * pada LAN lokal yang sudah diisolasi, bukan sumber RTSP sembarang dari internet.
+ */
+const RTSP_ANY_PORT = true;
+
 /** Register a new RTSP path in MediaMTX (on-demand) pada STB tertentu. */
 export async function registerPath(stbHost: string | null | undefined, streamPath: string, rtspUrl: string): Promise<void> {
   const res = await fetch(`${apiBase(stbHost)}/v3/config/paths/add/${streamPath}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ source: rtspUrl, sourceOnDemand: true }),
+    body: JSON.stringify({ source: rtspUrl, sourceOnDemand: true, rtspAnyPort: RTSP_ANY_PORT }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
@@ -50,7 +60,7 @@ export async function replacePath(stbHost: string | null | undefined, streamPath
   const res = await fetch(`${apiBase(stbHost)}/v3/config/paths/replace/${streamPath}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ source: rtspUrl, sourceOnDemand: true }),
+    body: JSON.stringify({ source: rtspUrl, sourceOnDemand: true, rtspAnyPort: RTSP_ANY_PORT }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
