@@ -61,8 +61,8 @@ export function CameraControls({ pid, sid }: { pid: number; sid: number }) {
   );
 
   return (
-    <div className="flex items-center gap-4 px-3 py-2 bg-gray-950 border-t border-gray-800">
-      <div className="grid grid-cols-3 gap-1 w-fit">
+    <div className="flex flex-wrap items-center justify-center gap-3 px-3 py-2 bg-gray-950 border-t border-gray-800">
+      <div className="grid grid-cols-3 gap-1 w-fit shrink-0">
         <div />
         {dirBtn(<ArrowUp className="w-3.5 h-3.5" />, 0, SPEED)}
         <div />
@@ -75,12 +75,12 @@ export function CameraControls({ pid, sid }: { pid: number; sid: number }) {
         {dirBtn(<ArrowDown className="w-3.5 h-3.5" />, 0, -SPEED)}
         <div />
       </div>
-      <div className="flex gap-1">
+      <div className="flex flex-wrap justify-center gap-1 shrink-0">
         <Button size="sm" variant={irMode === "ON" ? "default" : "outline"} disabled={busy} onClick={() => changeIr("ON")} title="Mode siang (IR mati)">
-          <Sun className="w-3.5 h-3.5 mr-1" />Siang
+          <Sun className="w-3.5 h-3.5 mr-1 shrink-0" />Siang
         </Button>
         <Button size="sm" variant={irMode === "OFF" ? "default" : "outline"} disabled={busy} onClick={() => changeIr("OFF")} title="Mode malam (IR nyala)">
-          <Moon className="w-3.5 h-3.5 mr-1" />Malam
+          <Moon className="w-3.5 h-3.5 mr-1 shrink-0" />Malam
         </Button>
         <Button size="sm" variant={irMode === "AUTO" ? "default" : "outline"} disabled={busy} onClick={() => changeIr("AUTO")} title="Otomatis sesuai cahaya">
           Auto

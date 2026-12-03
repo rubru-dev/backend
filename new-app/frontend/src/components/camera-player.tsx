@@ -2,18 +2,26 @@
 
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
+import { Play } from "lucide-react";
 
 /**
  * Pemutar HLS untuk stream CCTV RTSP (proxy lewat backend ke MediaMTX di STB —
  * lihat lib/mediamtx.ts). Pakai hls.js (bukan <video src>) supaya bisa kirim
  * header Authorization (JWT) di tiap request playlist/segmen, karena backend
  * mewajibkan auth dan <video src> native tidak bisa membawa header custom.
+ *
+ * TIDAK auto-play: MediaMTX menarik RTSP dari kamera secara `sourceOnDemand`
+ * (cuma aktif kalau ada yang nonton) lewat koneksi internet STB di lokasi
+ * (sering data seluler terbatas) — jadi stream baru mulai narik data begitu
+ * tombol Play benar-benar diklik, bukan otomatis saat halaman/tab dibuka.
  */
 export function CameraPlayer({ src, className }: { src: string; className?: string }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
+    if (!playing) return;
     const video = videoRef.current;
     if (!video) return;
     setError(null);
@@ -44,7 +52,20 @@ export function CameraPlayer({ src, className }: { src: string; className?: stri
     hls.attachMedia(video);
 
     return () => hls.destroy();
-  }, [src]);
+  }, [src, playing]);
+
+  if (!playing) {
+    return (
+      <div className={`${className} flex items-center justify-center bg-gray-900 cursor-pointer`} onClick={() => setPlaying(true)}>
+        <div className="flex flex-col items-center gap-2 text-gray-300">
+          <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20">
+            <Play className="w-5 h-5 ml-0.5" fill="currentColor" />
+          </div>
+          <span className="text-xs">Klik untuk mulai streaming</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={className}>
