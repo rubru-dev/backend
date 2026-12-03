@@ -11,7 +11,7 @@ import {
   ChevronDown, ChevronRight, BarChart2, BookOpen, Globe, Server,
   Building2, Camera, UserCheck, Wallet, CheckCircle,
   Images, Briefcase, HardHat, Hammer, AlertCircle, MessageSquareText,
-  FileSpreadsheet, Wifi,
+  FileSpreadsheet,
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,7 @@ const ICON_MAP: Record<string, React.ElementType> = {
   Warehouse, Package, ArrowLeftRight, FileText, Receipt, Calculator,
   Banknote, Folder, Truck, Home, UserCog, ShieldCheck, Settings, BarChart2,
   BookOpen, Globe, Server, Building2, Camera, UserCheck, Wallet, CheckCircle, FileSpreadsheet,
-  Images, Briefcase, HardHat, Hammer, AlertCircle, MessageSquareText, Wifi,
+  Images, Briefcase, HardHat, Hammer, AlertCircle, MessageSquareText,
 };
 
 function NavIcon({ name, className }: { name: string; className?: string }) {

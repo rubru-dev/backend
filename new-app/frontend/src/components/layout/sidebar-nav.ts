@@ -237,7 +237,6 @@ export const NAV_GROUPS: NavGroup[] = [
     roles: [],
     items: [
       { label: "Akun & Data Klien", href: "/client", icon: "Users", permission: "client.manage" },
-      { label: "Pemakaian Data STB", href: "/client/stb-usage", icon: "Wifi", permission: "client.view" },
     ],
   },
 

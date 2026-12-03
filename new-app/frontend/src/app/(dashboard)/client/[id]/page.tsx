@@ -23,7 +23,7 @@ import { useAuthStore } from "@/store/authStore";
 import {
   ArrowLeft, Plus, Trash2, Pencil, Save, X, Upload, Image as ImageIcon,
   FileText, Calendar, Phone, User, TrendingUp, Users, Eye, Video, Receipt,
-  Folder, FolderOpen, ChevronLeft,
+  Folder, FolderOpen, ChevronLeft, Wifi, WifiOff,
 } from "lucide-react";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -1533,6 +1533,78 @@ function TabCctv({ pid }: { pid: number }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// TAB: PEMAKAIAN DATA STB (estimasi dari counter STB, bukan angka resmi provider)
+// ─────────────────────────────────────────────────────────────────────────────
+function fmtBytes(bytes: number): string {
+  if (bytes <= 0) return "0 MB";
+  const gb = bytes / 1024 ** 3;
+  if (gb >= 1) return `${gb.toFixed(2)} GB`;
+  return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+}
+
+function fmtRelative(iso: string | null): string {
+  if (!iso) return "belum pernah lapor";
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "baru saja";
+  if (mins < 60) return `${mins} menit lalu`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} jam lalu`;
+  return `${Math.round(hours / 24)} hari lalu`;
+}
+
+function TabStbUsage({ pid }: { pid: number }) {
+  const { data = [], isLoading } = useQuery({
+    queryKey: ["client-stb-usage"],
+    queryFn: clientApi.getStbUsage,
+    refetchInterval: 60_000,
+  });
+  const row = data.find((r: any) => r.project_id === pid);
+
+  if (isLoading) return <Skeleton className="h-24 w-full" />;
+
+  if (!row) {
+    return (
+      <p className="text-sm text-gray-400">
+        Belum ada data pemakaian — isi Alamat STB di tab CCTV Online dan pastikan STB sudah lapor.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-gray-400">
+        Estimasi dari counter interface STB (bukan angka resmi dari provider SIM).
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-gray-500 mb-1">Status STB</p>
+            {row.online ? (
+              <Badge className="bg-green-100 text-green-700 gap-1"><Wifi className="w-3 h-3" />Online</Badge>
+            ) : (
+              <Badge variant="outline" className="gap-1 text-gray-500"><WifiOff className="w-3 h-3" />Offline</Badge>
+            )}
+            <p className="text-[10px] text-gray-400 mt-1">Lapor terakhir: {fmtRelative(row.last_report_at)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-gray-500 mb-1">Pemakaian Hari Ini</p>
+            <p className="text-lg font-semibold">{fmtBytes(row.today_bytes)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-gray-500 mb-1">Pemakaian Bulan Ini</p>
+            <p className="text-lg font-semibold">{fmtBytes(row.bulan_ini_bytes)}</p>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // MAIN PAGE
 // ─────────────────────────────────────────────────────────────────────────────
 export default function ClientDetailPage() {
@@ -1612,12 +1684,14 @@ export default function ClientDetailPage() {
           <TabsTrigger value="info"><User className="w-3 h-3 mr-1" />Info</TabsTrigger>
           <TabsTrigger value="kontak"><Phone className="w-3 h-3 mr-1" />Kontak</TabsTrigger>
           <TabsTrigger value="cctv"><Video className="w-3 h-3 mr-1" />CCTV Online</TabsTrigger>
+          <TabsTrigger value="stb-usage"><Wifi className="w-3 h-3 mr-1" />Pemakaian Data</TabsTrigger>
         </TabsList>
 
         <div className="mt-5">
           <TabsContent value="info"><TabInfo pid={pid} project={project} /></TabsContent>
           <TabsContent value="kontak"><TabKontak pid={pid} /></TabsContent>
           <TabsContent value="cctv"><TabCctv pid={pid} /></TabsContent>
+          <TabsContent value="stb-usage"><TabStbUsage pid={pid} /></TabsContent>
         </div>
       </Tabs>
 
