@@ -846,6 +846,7 @@ router.delete("/projects/:id/invoices/:invId/assign", async (req: Request, res: 
 // MediaMTX dilakukan lewat tailnet. Lihat lib/mediamtx.ts untuk detail arsitekturnya.
 import { registerPath, replacePath, removePath, adminProxyHlsUrl, fetchHlsFile } from "../lib/mediamtx";
 import { cameraHostFromRtspUrl, ptzMove, ptzStop, getIrCutFilter, setIrCutFilter } from "../lib/onvif";
+import { getStbUsageSince, getLastStbReportAt } from "../lib/stbUsage";
 
 router.get("/projects/:id/cctv", requirePermission("client", "view"), async (req: Request, res: Response) => {
   const id = BigInt(req.params.id);
@@ -1031,6 +1032,46 @@ router.post("/projects/:id/cctv/:sid/ir", requirePermission("client", "manage"),
   } catch (err) {
     return res.status(502).json({ detail: `Gagal mengubah mode IR: ${(err as Error).message}` });
   }
+});
+
+// ── PEMAKAIAN DATA STB (estimasi, bukan angka resmi provider SIM) ──────────────
+// Endpoint PUBLIK untuk cron STB melapor (POST /stb-usage-report, auth pakai
+// stbReportSecret) ada di routes/stbUsageReport.ts — TIDAK di file ini, karena
+// router "client" di-mount dengan middleware `authenticate` (wajib JWT admin)
+// yang berlaku untuk semua route di file ini, dan STB bukan sesi admin login.
+
+// GET /stb-usage: ringkasan pemakaian data semua proyek yang punya STB — satu halaman
+// supaya tidak perlu cek satu-satu per proyek (atau 10 HP/SIM kalau 10 proyek).
+router.get("/stb-usage", requirePermission("client", "view"), async (_req: Request, res: Response) => {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  const projects = await prisma.clientPortalProject.findMany({
+    where: { cctv_stb_host: { not: null } },
+    select: { id: true, nama_proyek: true, cctv_stb_host: true },
+  });
+
+  const result = await Promise.all(
+    projects.map(async (p) => {
+      const [today, bulan_ini, lastReportAt] = await Promise.all([
+        getStbUsageSince(p.id, startOfToday),
+        getStbUsageSince(p.id, startOfMonth),
+        getLastStbReportAt(p.id),
+      ]);
+      return {
+        project_id: p.id,
+        nama_proyek: p.nama_proyek,
+        cctv_stb_host: p.cctv_stb_host,
+        today_bytes: today.total_bytes,
+        bulan_ini_bytes: bulan_ini.total_bytes,
+        last_report_at: lastReportAt,
+        online: lastReportAt ? Date.now() - lastReportAt.getTime() < 30 * 60 * 1000 : false,
+      };
+    })
+  );
+
+  return res.json(result);
 });
 
 // GET /projects/:id/cctv/:sid/hls/* — proxy preview untuk ADMIN internal (dashboard).

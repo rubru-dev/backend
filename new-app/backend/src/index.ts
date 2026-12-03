@@ -39,6 +39,7 @@ import salesAdminKanbanRouter from "./routes/salesAdminKanban";
 import telemarketingKanbanRouter from "./routes/telemarketingKanban";
 import clientRouter from "./routes/client";
 import clientPortalRouter from "./routes/clientPortal";
+import stbUsageReportRouter from "./routes/stbUsageReport";
 import notificationsRouter from "./routes/notifications";
 import publicRbRouter from "./routes/publicRb";
 import websiteAdminRouter from "./routes/websiteAdmin";
@@ -181,6 +182,7 @@ app.use("/api/v1/sales-admin", authenticate, salesAdminKanbanRouter);
 app.use("/api/v1/telemarketing", authenticate, telemarketingKanbanRouter);
 app.use("/api/v1/client", authenticate, clientRouter);
 app.use("/api/v1/client-portal", clientPortalRouter);
+app.use("/api/v1", stbUsageReportRouter); // POST /stb-usage-report — publik, auth via stbReportSecret (bukan JWT)
 app.use("/api/v1/notifications", authenticate, notificationsRouter); // auth dihandle per-route (login public, sisanya via authenticateClientPortal)
 
 // Public website routes (no auth — for website-rubahrumah frontend)

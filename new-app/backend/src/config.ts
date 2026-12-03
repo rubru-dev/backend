@@ -38,6 +38,10 @@ export const config = {
   // dan TIDAK PERNAH dikirim ke browser klien (hanya dipakai server-to-server).
   mediamtxInternalUser: process.env.MEDIAMTX_INTERNAL_USER ?? "",
   mediamtxInternalPass: process.env.MEDIAMTX_INTERNAL_PASS ?? "",
+  // Shared secret untuk endpoint publik POST /client/stb-usage-report — dipakai cron
+  // di tiap STB melapor pemakaian data (bukan sesi login), jadi beda mekanisme auth
+  // dari endpoint client.ts lain yang pakai requirePermission.
+  stbReportSecret: process.env.STB_REPORT_SECRET ?? "",
 };
 
 // Jangan biarkan JWT ditandatangani dengan secret default yang diketahui publik.

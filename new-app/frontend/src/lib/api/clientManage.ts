@@ -79,4 +79,7 @@ export const clientApi = {
   getIr: (pid: number, sid: number) => apiClient.get(`/client/projects/${pid}/cctv/${sid}/ir`).then((r) => r.data),
   setIr: (pid: number, sid: number, mode: "ON" | "OFF" | "AUTO") =>
     apiClient.post(`/client/projects/${pid}/cctv/${sid}/ir`, { mode }).then((r) => r.data),
+
+  // ── Pemakaian data STB (estimasi) ───────────────────────────────────────────
+  getStbUsage: () => apiClient.get("/client/stb-usage").then((r) => r.data),
 };

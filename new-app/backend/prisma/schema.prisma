@@ -2816,6 +2816,7 @@ model ClientPortalProject {
   kontaks                ClientPortalKontak[]
   invoices               Invoice[]
   cctv_streams           ClientPortalCctvStream[]
+  stb_usage_logs         ClientPortalStbUsageLog[]
 
   @@map("client_portal_projects")
 }
@@ -2950,6 +2951,23 @@ model ClientPortalCctvStream {
 
   @@index([project_id], map: "idx_cp_cctv_project")
   @@map("client_portal_cctv_streams")
+}
+
+/// Snapshot counter data WAN STB (cron di STB lapor berkala lewat POST
+/// /client/stb-usage-report, diautentikasi stbReportSecret, BUKAN sesi login admin).
+/// rx_bytes/tx_bytes kumulatif sejak STB boot — delta pemakaian dihitung di query
+/// (lib/stbUsage.ts), termasuk menangani reset counter saat STB reboot.
+model ClientPortalStbUsageLog {
+  id          BigInt              @id @default(autoincrement())
+  project_id  BigInt
+  recorded_at DateTime            @default(now()) @db.Timestamptz(6)
+  iface       String              @db.VarChar(50)
+  rx_bytes    BigInt
+  tx_bytes    BigInt
+  project     ClientPortalProject @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([project_id, recorded_at], map: "idx_cp_stb_usage_project_time")
+  @@map("client_portal_stb_usage_logs")
 }
 
 // â”€â”€â”€ Website RubahRumah (public website content management) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
