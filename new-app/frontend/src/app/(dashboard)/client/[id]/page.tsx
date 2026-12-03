@@ -1384,7 +1384,7 @@ function TabCctv({ pid }: { pid: number }) {
       {!isLoading && streams.filter((s: any) => s.is_active).length > 0 && (
         <div className="space-y-3">
           <p className="text-sm font-semibold text-gray-700">Live Preview</p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className={`grid grid-cols-1 gap-4 ${streams.filter((s: any) => s.is_active).length > 1 ? "lg:grid-cols-2" : ""}`}>
             {streams.filter((s: any) => s.is_active).map((s: any) => {
               const embedUrl = (() => {
                 if (s.stream_type === "youtube") {
