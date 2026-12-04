@@ -46,6 +46,18 @@ function contentSite(req: Pick<Request, "query">) {
   return req.query.site === "titik_skala" ? "titik_skala" : "ruangkeruang";
 }
 
+function portfolioCollection(req: Pick<Request, "query">) {
+  return req.query.collection === "customer_journey" ? "customer_journey" : "portfolio";
+}
+
+function matchesPortfolioCollection(req: Pick<Request, "query">, architecture: unknown) {
+  if (contentSite(req) !== "titik_skala") return true;
+  const value = architecture && typeof architecture === "object" && !Array.isArray(architecture)
+    ? architecture as Record<string, unknown> : {};
+  const collection = value.collection === "customer_journey" ? "customer_journey" : "portfolio";
+  return collection === portfolioCollection(req);
+}
+
 function siteStoragePrefix(site: string) {
   return site === "titik_skala" ? "website/titik-skala" : "website/ruangkeruang";
 }
@@ -219,7 +231,7 @@ router.get("/portfolios", requirePermission("ruangkeruang", "view"), async (req,
     where: { site, ...(search ? { OR: [{ title: { contains: search, mode: "insensitive" } }, { category: { contains: search, mode: "insensitive" } }, { location: { contains: search, mode: "insensitive" } }] } : {}) },
     orderBy: [{ sort_order: "asc" }, { created_at: "desc" }],
   });
-  res.json({ data: items.map((item) => ({ ...item, cover_url: imageUrl(item.cover_url), images: Array.isArray(item.images) ? item.images : [] })) });
+  res.json({ data: items.filter(item => matchesPortfolioCollection(req, item.architecture)).map((item) => ({ ...item, cover_url: imageUrl(item.cover_url), images: Array.isArray(item.images) ? item.images : [] })) });
 });
 
 router.post("/portfolios", requirePermission("ruangkeruang", "manage"), async (req, res) => {
@@ -229,7 +241,7 @@ router.post("/portfolios", requirePermission("ruangkeruang", "manage"), async (r
   if (architecture != null && (typeof architecture !== "object" || Array.isArray(architecture))) return res.status(400).json({ detail: "Metadata arsitektur tidak valid" });
   const item = await prisma.ruangkeruangPortfolio.create({ data: {
     site, slug: await uniqueSlug(title), title, category, location: location || null, excerpt: excerpt || null, description: description || null,
-    architecture: architecture ?? undefined,
+    architecture: site === "titik_skala" ? { ...(architecture ?? {}), collection: portfolioCollection(req) } : architecture ?? undefined,
     images: [], is_published: is_published === true || is_published === "true", sort_order: Number.parseInt(sort_order ?? "0", 10) || 0,
   }});
   res.json({ data: item });
@@ -241,11 +253,11 @@ router.patch("/portfolios/:id", requirePermission("ruangkeruang", "manage"), asy
   const { title, category, location, excerpt, description, is_published, sort_order, architecture } = req.body;
   if (architecture != null && (typeof architecture !== "object" || Array.isArray(architecture))) return res.status(400).json({ detail: "Metadata arsitektur tidak valid" });
   const current = await prisma.ruangkeruangPortfolio.findFirst({ where: { id, site } });
-  if (!current) return res.status(404).json({ detail: "Portfolio tidak ditemukan" });
+  if (!current || !matchesPortfolioCollection(req, current.architecture)) return res.status(404).json({ detail: "Portfolio tidak ditemukan" });
   const item = await prisma.ruangkeruangPortfolio.update({ where: { id }, data: {
     ...(title !== undefined ? { title, slug: await uniqueSlug(title, id) } : {}), ...(category !== undefined ? { category } : {}),
     ...(location !== undefined ? { location: location || null } : {}), ...(excerpt !== undefined ? { excerpt: excerpt || null } : {}),
-    ...(description !== undefined ? { description: description || null } : {}), ...(architecture !== undefined ? { architecture } : {}),
+    ...(description !== undefined ? { description: description || null } : {}), ...(architecture !== undefined ? { architecture: site === "titik_skala" ? { ...(architecture ?? {}), collection: portfolioCollection(req) } : architecture } : {}),
     ...(is_published !== undefined ? { is_published: is_published === true || is_published === "true" } : {}),
     ...(sort_order !== undefined ? { sort_order: Number.parseInt(sort_order, 10) || 0 } : {}),
   }});
@@ -255,7 +267,7 @@ router.patch("/portfolios/:id", requirePermission("ruangkeruang", "manage"), asy
 router.delete("/portfolios/:id", requirePermission("ruangkeruang", "manage"), async (req, res) => {
   const id = BigInt(req.params.id);
   const item = await prisma.ruangkeruangPortfolio.findFirst({ where: { id, site: contentSite(req) } });
-  if (!item) return res.status(404).json({ detail: "Portfolio tidak ditemukan" });
+  if (!item || !matchesPortfolioCollection(req, item.architecture)) return res.status(404).json({ detail: "Portfolio tidak ditemukan" });
   const images = Array.isArray(item.images) ? item.images.filter((v): v is string => typeof v === "string") : [];
   for (const image of [item.cover_url, ...images]) { if (image) { const file = path.resolve(config.storagePath, image); if (fs.existsSync(file)) fs.unlinkSync(file); } }
   await prisma.ruangkeruangPortfolio.delete({ where: { id } });
@@ -266,7 +278,7 @@ router.post("/portfolios/:id/images", requirePermission("ruangkeruang", "manage"
   const id = BigInt(req.params.id);
   const item = await prisma.ruangkeruangPortfolio.findFirst({ where: { id, site: contentSite(req) } });
   const files = (req.files as Express.Multer.File[]) ?? [];
-  if (!item) return res.status(404).json({ detail: "Portfolio tidak ditemukan" });
+  if (!item || !matchesPortfolioCollection(req, item.architecture)) return res.status(404).json({ detail: "Portfolio tidak ditemukan" });
   if (!files.length) return res.status(400).json({ detail: "Minimal 1 gambar" });
   const validResults = await Promise.all(files.map(validImage));
   if (validResults.some((valid) => !valid)) return res.status(400).json({ detail: "Salah satu file bukan gambar JPG, PNG, atau WebP yang valid" });
@@ -285,7 +297,7 @@ router.delete("/portfolios/:id/images", requirePermission("ruangkeruang", "manag
   const id = BigInt(req.params.id);
   const image = String(req.body.image ?? "");
   const item = await prisma.ruangkeruangPortfolio.findFirst({ where: { id, site: contentSite(req) } });
-  if (!item || !image) return res.status(404).json({ detail: "Gambar tidak ditemukan" });
+  if (!item || !image || !matchesPortfolioCollection(req, item.architecture)) return res.status(404).json({ detail: "Gambar tidak ditemukan" });
   const images = Array.isArray(item.images) ? item.images.filter((v): v is string => typeof v === "string" && v !== image) : [];
   const file = path.resolve(config.storagePath, image); if (fs.existsSync(file)) fs.unlinkSync(file);
   const cover_url = item.cover_url === image ? (images[0] ?? null) : item.cover_url;

@@ -281,9 +281,10 @@ export const NAV_GROUPS: NavGroup[] = [
     roles: [],
     items: [
       { label: "Profil Situs", href: "/titik-skala/profil", icon: "Building2", permission: "ruangkeruang.view" },
-      { label: "Proyek", href: "/titik-skala/proyek", icon: "Images", permission: "ruangkeruang.view" },
+      { label: "Portofolio", href: "/titik-skala/proyek", icon: "Images", permission: "ruangkeruang.view" },
+      { label: "Customer Journey", href: "/titik-skala/customer-journey", icon: "Images", permission: "ruangkeruang.view" },
       { label: "Layanan", href: "/titik-skala/layanan", icon: "Layers", permission: "ruangkeruang.view" },
-      { label: "Jurnal", href: "/titik-skala/jurnal", icon: "FileText", permission: "ruangkeruang.view" },
+      { label: "Journal", href: "/titik-skala/jurnal", icon: "FileText", permission: "ruangkeruang.view" },
       { label: "Leads", href: "/titik-skala/leads", icon: "Inbox", permission: "ruangkeruang.view" },
     ],
   },
