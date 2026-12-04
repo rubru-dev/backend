@@ -274,6 +274,20 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
 
+  {
+    title: "Titik Skala",
+    color: "#7c674f",
+    permission: "ruangkeruang.view",
+    roles: [],
+    items: [
+      { label: "Profil Situs", href: "/titik-skala/profil", icon: "Building2", permission: "ruangkeruang.view" },
+      { label: "Proyek", href: "/titik-skala/proyek", icon: "Images", permission: "ruangkeruang.view" },
+      { label: "Layanan", href: "/titik-skala/layanan", icon: "Layers", permission: "ruangkeruang.view" },
+      { label: "Jurnal", href: "/titik-skala/jurnal", icon: "FileText", permission: "ruangkeruang.view" },
+      { label: "Leads", href: "/titik-skala/leads", icon: "Inbox", permission: "ruangkeruang.view" },
+    ],
+  },
+
   // ── RubahrumahxGolden ────────────────────────────────────────────────────────
   // ── Admin (Super Admin only) ──────────────────────────────────────────────────
   // Group: admin.view | Items: admin.users, admin.roles, admin.settings

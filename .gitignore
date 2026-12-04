@@ -84,3 +84,6 @@ new-app/backend/prisma/check-perms.ts
 new-app/backend/prisma/check-reimburse.ts
 new-app/backend/prisma/delete-invoices.ts
 new-app/backend/prisma/add-reimburse-all-perm.ts
+
+# Standalone site repository
+/Titik Skala/

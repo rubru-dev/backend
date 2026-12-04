@@ -3535,6 +3535,7 @@ model RuangkeruangSetting {
 
 model RuangkeruangService {
   id           BigInt   @id @default(autoincrement())
+  site         String   @default("ruangkeruang") @db.VarChar(30)
   slug         String   @unique @db.VarChar(150)
   title        String   @db.VarChar(255)
   category     String   @db.VarChar(50)
@@ -3548,11 +3549,13 @@ model RuangkeruangService {
   updated_at   DateTime @default(now()) @updatedAt
 
   @@index([category, is_published])
+  @@index([site, is_published, sort_order])
   @@map("ruangkeruang_services")
 }
 
 model RuangkeruangPortfolio {
   id           BigInt   @id @default(autoincrement())
+  site         String   @default("ruangkeruang") @db.VarChar(30)
   slug         String   @unique @db.VarChar(180)
   title        String   @db.VarChar(255)
   category     String   @db.VarChar(50)
@@ -3561,17 +3564,20 @@ model RuangkeruangPortfolio {
   description  String?
   cover_url    String?
   images       Json?
+  architecture Json?
   is_published Boolean  @default(false)
   sort_order   Int      @default(0)
   created_at   DateTime @default(now()) @db.Timestamptz(6)
   updated_at   DateTime @default(now()) @updatedAt
 
   @@index([category, is_published])
+  @@index([site, is_published, sort_order])
   @@map("ruangkeruang_portfolios")
 }
 
 model RuangkeruangArticle {
   id           BigInt    @id @default(autoincrement())
+  site         String    @default("ruangkeruang") @db.VarChar(30)
   slug         String    @unique @db.VarChar(180)
   title        String    @db.VarChar(500)
   excerpt      String?   @db.VarChar(1000)
@@ -3586,21 +3592,26 @@ model RuangkeruangArticle {
   updated_at   DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@index([is_published, published_at])
+  @@index([site, is_published, published_at])
   @@map("ruangkeruang_articles")
 }
 
 model RuangkeruangLead {
   id           BigInt   @id @default(autoincrement())
+  source       String   @default("ruangkeruang") @db.VarChar(30)
   name         String   @db.VarChar(255)
   whatsapp     String   @db.VarChar(50)
+  email        String?  @db.VarChar(254)
   service_type String?  @db.VarChar(100)
   location     String?
   budget       String?  @db.VarChar(100)
   detail       Json?
+  message      String?  @db.Text
   status       String   @default("baru") @db.VarChar(50)
   created_at   DateTime @default(now()) @db.Timestamptz(6)
   updated_at   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@index([status, created_at])
+  @@index([source, status, created_at])
   @@map("ruangkeruang_leads")
 }
