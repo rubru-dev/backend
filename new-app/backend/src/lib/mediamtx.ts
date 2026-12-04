@@ -121,17 +121,49 @@ export async function fetchHlsFile(
   return { status: res.status, contentType: res.headers.get("content-type"), body };
 }
 
-/** Register all active RTSP cameras to MediaMTX. Call at server start (mode lokal / STB tunggal yang sudah online). */
+/** Daftar nama path yang sedang terdaftar di MediaMTX STB tertentu. */
+async function listPathNames(stbHost: string | null | undefined): Promise<Set<string>> {
+  const res = await fetch(`${apiBase(stbHost)}/v3/paths/list`, { headers: internalAuthHeaders() });
+  if (!res.ok) throw new Error(`MediaMTX paths/list failed: ${res.status}`);
+  const body = (await res.json()) as { items?: Array<{ name: string }> };
+  return new Set((body.items ?? []).map((p) => p.name));
+}
+
+/**
+ * Register semua kamera RTSP aktif ke MediaMTX. Dipanggil saat backend start DAN berkala
+ * (lihat index.ts) karena path yang didaftarkan via API MediaMTX tidak persisten — hilang
+ * tiap MediaMTX/STB restart. Cek dulu path yang sudah terdaftar per STB supaya tidak kirim
+ * registerPath berulang untuk kamera yang sudah jalan normal (hindari log "path already exists").
+ */
 export async function syncCamerasToMediaMTX(
   cameras: Array<{ stream_path: string | null; stream_url: string; stream_type: string; stb_host: string | null }>
 ): Promise<void> {
   const rtspCams = cameras.filter((c) => c.stream_type === "rtsp" && c.stream_path);
   if (rtspCams.length === 0) return;
+
+  const byStb = new Map<string, typeof rtspCams>();
   for (const cam of rtspCams) {
+    const key = cam.stb_host ?? "";
+    if (!byStb.has(key)) byStb.set(key, []);
+    byStb.get(key)!.push(cam);
+  }
+
+  for (const [stbHost, cams] of byStb) {
+    const host = stbHost || null;
+    let existing: Set<string>;
     try {
-      await registerPath(cam.stb_host, cam.stream_path!, cam.stream_url);
+      existing = await listPathNames(host);
     } catch (err) {
-      console.warn(`[MediaMTX] Could not sync camera ${cam.stream_path}:`, (err as Error).message);
+      console.warn(`[MediaMTX] STB ${host ?? "(lokal)"} tidak bisa dihubungi, skip sync:`, (err as Error).message);
+      continue;
+    }
+    for (const cam of cams) {
+      if (existing.has(cam.stream_path!)) continue; // sudah terdaftar, tidak perlu daftar ulang
+      try {
+        await registerPath(host, cam.stream_path!, cam.stream_url);
+      } catch (err) {
+        console.warn(`[MediaMTX] Could not sync camera ${cam.stream_path}:`, (err as Error).message);
+      }
     }
   }
 }

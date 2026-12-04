@@ -246,24 +246,31 @@ app.listen(config.port, async () => {
     console.error("✗ startHardcodedReminderScheduler gagal:", err);
   }
 
-  // Sync RTSP cameras to MediaMTX di STB masing-masing proyek (graceful — won't crash if STB is offline)
-  try {
-    const cameras = await prismaSync.clientPortalCctvStream.findMany({
-      where: { is_active: true, stream_type: "rtsp" },
-      select: {
-        stream_path: true,
-        stream_url: true,
-        stream_type: true,
-        project: { select: { cctv_stb_host: true } },
-      },
-    });
-    await syncCamerasToMediaMTX(cameras.map((c) => ({ ...c, stb_host: c.project.cctv_stb_host })));
-    if (cameras.filter((c) => c.stream_path).length > 0) {
-      console.log(`  • MediaMTX: synced ${cameras.filter((c) => c.stream_path).length} RTSP camera(s)`);
+  // Sync RTSP cameras ke MediaMTX di STB masing-masing proyek (graceful — tidak crash kalau STB offline).
+  // Path yang didaftarkan via API MediaMTX TIDAK persisten — hilang tiap MediaMTX/STB restart
+  // (sudah diverifikasi berulang di STB nyata), jadi sync ini diulang berkala (bukan cuma sekali
+  // saat backend start), supaya kamera pulih otomatis tanpa perlu daftar ulang manual.
+  async function syncAllRtspCameras() {
+    try {
+      const cameras = await prismaSync.clientPortalCctvStream.findMany({
+        where: { is_active: true, stream_type: "rtsp" },
+        select: {
+          stream_path: true,
+          stream_url: true,
+          stream_type: true,
+          project: { select: { cctv_stb_host: true } },
+        },
+      });
+      await syncCamerasToMediaMTX(cameras.map((c) => ({ ...c, stb_host: c.project.cctv_stb_host })));
+      if (cameras.filter((c) => c.stream_path).length > 0) {
+        console.log(`  • MediaMTX: synced ${cameras.filter((c) => c.stream_path).length} RTSP camera(s)`);
+      }
+    } catch (err) {
+      console.warn("  • MediaMTX: sync skipped (STB offline atau error DB):", (err as Error).message);
     }
-  } catch (err) {
-    console.warn("  • MediaMTX: sync skipped (STB offline or DB error):", (err as Error).message);
   }
+  await syncAllRtspCameras();
+  setInterval(syncAllRtspCameras, 10 * 60 * 1000); // tiap 10 menit
 });
 
 export default app;
