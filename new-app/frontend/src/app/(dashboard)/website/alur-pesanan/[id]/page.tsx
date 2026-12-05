@@ -48,12 +48,12 @@ export default function AlurPesananEditPage() {
   if (isLoading || !loaded) return <div className="flex h-64 items-center justify-center"><Loader2 className="animate-spin" /></div>;
   if (!item) return <div className="flex h-64 items-center justify-center text-muted-foreground">Video tidak ditemukan.</div>;
 
-  return <div className="max-w-xl space-y-6 p-6">
+  return <div className="space-y-6 p-6">
     <div>
       <Button variant="ghost" size="sm" asChild className="mb-2 -ml-2"><Link href="/website/alur-pesanan"><ArrowLeft size={16} className="mr-1" /> Kembali</Link></Button>
       <h1 className="flex items-center gap-2 text-2xl font-bold"><Route className="text-orange-500" size={24} /> Edit Alur Pesanan</h1>
     </div>
-    <div className="space-y-4 rounded-lg border bg-card p-5">
+    <div className="max-w-xl space-y-4 rounded-lg border bg-card p-5">
       <div className="space-y-1"><Label>Judul *</Label><Input value={form.judul} onChange={(e) => setForm(f => ({ ...f, judul: e.target.value }))} placeholder="Contoh: Proses Pembangunan Rumah" /></div>
       <div className="space-y-1">
         <Label>Link YouTube *</Label>
@@ -63,7 +63,7 @@ export default function AlurPesananEditPage() {
       <div className="space-y-1"><Label>Urutan Tampil</Label><Input type="number" value={form.sort_order} onChange={(e) => setForm(f => ({ ...f, sort_order: e.target.value }))} /></div>
       <div className="flex items-center gap-3"><Switch checked={form.is_published} onCheckedChange={(v) => setForm(f => ({ ...f, is_published: v }))} /><Label>Tampilkan di website</Label></div>
     </div>
-    <div className="flex justify-end gap-2">
+    <div className="flex max-w-xl justify-end gap-2">
       <Button variant="outline" asChild><Link href="/website/alur-pesanan">Batal</Link></Button>
       <Button disabled={!form.judul || !form.youtube_url || updateMut.isPending} onClick={() => updateMut.mutate()}>
         {updateMut.isPending && <Loader2 className="mr-2 animate-spin" size={14} />}

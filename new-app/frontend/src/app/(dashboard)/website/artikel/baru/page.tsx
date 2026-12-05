@@ -68,7 +68,7 @@ export default function WebsiteArtikelBaruPage() {
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-4xl">
+    <div className="p-6 space-y-6">
       <div>
         <Link href="/website/artikel" className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1 mb-2">
           <ArrowLeft size={14} /> Kembali ke daftar artikel
@@ -80,7 +80,7 @@ export default function WebsiteArtikelBaruPage() {
         <p className="text-muted-foreground text-sm mt-1">Kelola artikel/blog website.</p>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-4 max-w-4xl">
         {/* Cover */}
         <div
           className="border-2 border-dashed border-slate-200 rounded-lg cursor-pointer overflow-hidden bg-slate-50"

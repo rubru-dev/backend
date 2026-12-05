@@ -47,7 +47,7 @@ export default function WebsiteTestimoniBaruPage() {
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-2xl">
+    <div className="p-6 space-y-6">
       <div>
         <Button variant="ghost" size="sm" asChild className="mb-2 -ml-2">
           <Link href="/website/testimoni">
@@ -60,7 +60,7 @@ export default function WebsiteTestimoniBaruPage() {
         </h1>
       </div>
 
-      <div className="space-y-4 rounded-md border p-5">
+      <div className="max-w-2xl space-y-4 rounded-md border p-5">
         <div className="space-y-1">
           <Label>Link YouTube *</Label>
           <Input
@@ -108,7 +108,7 @@ export default function WebsiteTestimoniBaruPage() {
         </div>
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex max-w-2xl gap-2">
         <Button variant="outline" asChild>
           <Link href="/website/testimoni">Batal</Link>
         </Button>

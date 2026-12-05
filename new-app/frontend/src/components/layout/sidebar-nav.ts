@@ -275,7 +275,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 
   {
-    title: "Titik Skala",
+    title: "Web Titik Skala",
     color: "#7c674f",
     permission: "ruangkeruang.view",
     roles: [],

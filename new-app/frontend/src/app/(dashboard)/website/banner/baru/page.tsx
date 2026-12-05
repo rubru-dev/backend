@@ -49,7 +49,7 @@ export default function WebsiteBannerCreatePage() {
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-2xl">
+    <div className="p-6 space-y-6">
       <div>
         <Link href="/website/banner" className="text-sm text-muted-foreground flex items-center gap-1 mb-2 hover:text-foreground">
           <ArrowLeft size={14} /> Kembali ke Banner
@@ -60,7 +60,7 @@ export default function WebsiteBannerCreatePage() {
         </h1>
       </div>
 
-      <div className="space-y-4">
+      <div className="max-w-2xl space-y-4">
         {/* Desktop image */}
         <div>
           <Label className="flex items-center gap-1 mb-1"><Monitor size={14} /> Gambar Desktop *</Label>
@@ -118,7 +118,7 @@ export default function WebsiteBannerCreatePage() {
         </div>
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex max-w-2xl gap-2">
         <Button variant="outline" asChild><Link href="/website/banner">Batal</Link></Button>
         <Button
           className="bg-orange-500 hover:bg-orange-600 text-white"

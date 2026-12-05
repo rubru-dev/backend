@@ -46,7 +46,7 @@ export default function WebsitePortofolioBaruPage() {
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-2xl">
+    <div className="p-6 space-y-6">
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="icon" asChild>
           <Link href="/website/portofolio"><ArrowLeft size={18} /></Link>
@@ -57,7 +57,7 @@ export default function WebsitePortofolioBaruPage() {
         </h1>
       </div>
 
-      <div className="space-y-4 rounded-lg border bg-card p-5">
+      <div className="max-w-2xl space-y-4 rounded-lg border bg-card p-5">
         <div className="space-y-1">
           <Label>Nama Klien *</Label>
           <Input value={form.nama_klien} onChange={(e) => setForm(f => ({ ...f, nama_klien: e.target.value }))} />
@@ -111,7 +111,7 @@ export default function WebsitePortofolioBaruPage() {
         )}
       </div>
 
-      <div className="flex justify-end gap-2">
+      <div className="flex max-w-2xl justify-end gap-2">
         <Button variant="outline" asChild>
           <Link href="/website/portofolio">Batal</Link>
         </Button>

@@ -41,13 +41,13 @@ export default function RuangkeruangArtikelBaruPage() {
   });
 
   return (
-    <div className="max-w-3xl space-y-6 p-6">
+    <div className="space-y-6 p-6">
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="icon" onClick={() => router.push(listPath)}><ArrowLeft size={18} /></Button>
         <h1 className="text-2xl font-bold">Tambah artikel</h1>
       </div>
 
-      <div className="space-y-4 rounded-lg border bg-card p-5">
+      <div className="max-w-3xl space-y-4 rounded-lg border bg-card p-5">
         <div className="space-y-1">
           <Label>Judul *</Label>
           <Input value={form.title} onChange={(e) => setForm((x) => ({ ...x, title: e.target.value }))} />
@@ -86,7 +86,7 @@ export default function RuangkeruangArtikelBaruPage() {
         </div>
       </div>
 
-      <div className="flex justify-end gap-2">
+      <div className="flex max-w-3xl justify-end gap-2">
         <Button variant="outline" onClick={() => router.push(listPath)}>Batal</Button>
         <Button onClick={() => save.mutate()} disabled={!form.title || !form.content || save.isPending}>
           {save.isPending && <Loader2 className="mr-2 animate-spin" size={14} />}
