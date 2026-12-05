@@ -1,38 +1,81 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ruangkeruangApi } from "@/lib/api/website";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Edit2, ImagePlus, Images, Loader2, Plus, Trash2 } from "lucide-react";
-
-const blank = { title: "", slug: "", category: "HUNIAN", location: "", excerpt: "", description: "", year: "", status: "", area: "", illustrative: true, featured: false, is_published: false, sort_order: "0" };
+import { Edit2, Images, Loader2, Plus, Trash2 } from "lucide-react";
 
 export default function RuangkeruangPortfolioPage() {
-  const qc = useQueryClient(); const fileRef = useRef<HTMLInputElement>(null); const pathname = usePathname(); const isTitikSkala = pathname.startsWith("/titik-skala/"); const site = isTitikSkala ? "titik_skala" : "ruangkeruang";
+  const qc = useQueryClient();
+  const pathname = usePathname();
+  const isTitikSkala = pathname.startsWith("/titik-skala/");
+  const site = isTitikSkala ? "titik_skala" : "ruangkeruang";
   const isJourney = pathname === "/titik-skala/customer-journey";
   const collection = isJourney ? "customer_journey" : "portfolio";
-  const [open, setOpen] = useState(false); const [editing, setEditing] = useState<any>(null); const [remove, setRemove] = useState<any>(null); const [form, setForm] = useState(blank); const [imageTarget, setImageTarget] = useState<any>(null); const [imageKind, setImageKind] = useState("EXTERIOR");
+  const [remove, setRemove] = useState<any>(null);
+
   const { data = [], isLoading } = useQuery({ queryKey: ["portfolio-items", site, collection], queryFn: () => ruangkeruangApi.listPortfolios(undefined, site, collection) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["portfolio-items", site, collection] });
-  const save = useMutation({ mutationFn: () => { const { year, status, area, illustrative, featured, ...fields } = form; const payload = { ...fields, architecture: { ...editing?.architecture, collection, year: year ? Number(year) : null, status, area, illustrative, featured, mediaKinds: editing?.architecture?.mediaKinds ?? {} }, sort_order: Number(form.sort_order) || 0 }; return editing ? ruangkeruangApi.updatePortfolio(editing.id, payload, site, collection) : ruangkeruangApi.createPortfolio(payload, site, collection); }, onSuccess: () => { toast.success(isJourney ? "Customer Journey tersimpan" : "Proyek tersimpan"); refresh(); setOpen(false); }, onError: (e: any) => toast.error(e?.response?.data?.detail ?? "Konten gagal disimpan") });
   const del = useMutation({ mutationFn: (id: string) => ruangkeruangApi.deletePortfolio(id, site, collection), onSuccess: () => { toast.success("Konten dihapus"); refresh(); }, onError: () => toast.error("Konten gagal dihapus") });
-  const upload = useMutation({ mutationFn: ({ id, files }: { id: string; files: FileList }) => { const fd = new FormData(); fd.append("kind", imageKind); Array.from(files).forEach((file) => fd.append("images", file)); return ruangkeruangApi.uploadPortfolioImages(id, fd, site, collection); }, onSuccess: () => { toast.success("Foto tersimpan"); refresh(); }, onError: () => toast.error("Foto gagal diupload") });
-  const openEdit = (item?: any) => { setEditing(item ?? null); const architecture = item?.architecture ?? {}; setForm(item ? { title: item.title, slug: item.slug ?? "", category: item.category, location: item.location ?? "", excerpt: item.excerpt ?? "", description: item.description ?? "", year: architecture.year ? String(architecture.year) : "", status: architecture.status ?? "", area: architecture.area ?? "", illustrative: architecture.illustrative ?? false, featured: architecture.featured ?? false, is_published: item.is_published, sort_order: String(item.sort_order ?? 0) } : { ...blank, category: isTitikSkala ? "HUNIAN" : "INTERIOR" }); setOpen(true); };
-  return <div className="space-y-6 p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-bold">{isJourney ? "Customer Journey Titik Skala" : isTitikSkala ? "Portofolio Titik Skala" : "Portfolio Ruangkeruang"}</h1><p className="mt-1 text-sm text-muted-foreground">{isJourney ? "Kelola dokumentasi perjalanan proyek bersama klien. Konten ini tampil pada halaman Customer Journey." : isTitikSkala ? "Kelola studi arsitektur khusus situs Titik Skala." : "Kelola portfolio yang tampil di website Ruangkeruang."}</p></div><Button onClick={() => openEdit()}><Plus className="mr-2" size={16} />{isJourney ? "Tambah Customer Journey" : "Tambah proyek"}</Button></div>
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{isLoading ? <div className="col-span-full py-12 text-center"><Loader2 className="mx-auto animate-spin" /></div> : data.length === 0 ? <div className="col-span-full rounded-lg border border-dashed p-12 text-center text-muted-foreground">{isJourney ? "Belum ada Customer Journey. Tambahkan dokumentasi perjalanan proyek pertama." : "Belum ada portfolio. Tambahkan karya pertama untuk mulai mengisi website."}</div> : data.map((item: any) => <article key={item.id} className="overflow-hidden rounded-lg border bg-card">{item.cover_url ? <img src={item.cover_url} alt={item.title} className="aspect-[4/3] w-full object-cover" /> : <div className="grid aspect-[4/3] place-items-center bg-muted text-muted-foreground"><Images size={28} /></div>}<div className="space-y-3 p-4"><div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">{item.title}</h2><p className="text-sm text-muted-foreground">{item.location || "Lokasi belum diisi"}</p></div><Badge variant="outline">{item.category}</Badge></div><p className="line-clamp-2 text-sm text-muted-foreground">{item.excerpt || "Tanpa ringkasan"}</p><div className="flex items-center justify-between gap-2"><Badge className={item.is_published ? "bg-green-600" : "bg-slate-400"}>{item.is_published ? "Publik" : "Draft"}</Badge><div className="flex gap-1"><Button size="icon" variant="ghost" title="Upload foto" onClick={() => { setImageTarget(item); fileRef.current?.click(); }}><ImagePlus size={16} /></Button><Button size="icon" variant="ghost" aria-label={`Edit ${item.title}`} onClick={() => openEdit(item)}><Edit2 size={16} /></Button><Button size="icon" variant="ghost" className="text-destructive" aria-label={`Hapus ${item.title}`} onClick={() => setRemove(item)}><Trash2 size={16} /></Button></div></div></div></article>)}</div>
-    <label className="flex max-w-xs items-center gap-2 text-sm">Jenis dokumentasi<select className="h-10 flex-1 rounded-md border bg-background px-3" value={imageKind} onChange={(e) => setImageKind(e.target.value)}><option value="EXTERIOR">Eksterior / render</option><option value="INTERIOR">Interior</option><option value="AXONOMETRIC">Aksonometri</option><option value="FLOOR_PLAN">Denah</option><option value="CLAY">Model clay</option></select></label>
-    <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => { if (e.target.files?.length && imageTarget) upload.mutate({ id: imageTarget.id, files: e.target.files }); e.currentTarget.value = ""; }} />
-    <Dialog open={open} onOpenChange={(v) => !v && setOpen(false)}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>{editing ? (isJourney ? "Edit Customer Journey" : "Edit proyek arsitektur") : (isJourney ? "Tambah Customer Journey" : "Tambah proyek arsitektur")}</DialogTitle></DialogHeader><div className="max-h-[65vh] space-y-4 overflow-y-auto py-2"><div className="space-y-1"><Label htmlFor="portfolio-title">{isJourney ? "Judul Customer Journey *" : "Judul proyek *"}</Label><Input id="portfolio-title" value={form.title} onChange={(e) => setForm((v) => ({ ...v, title: e.target.value }))} /></div><div className="space-y-1"><Label htmlFor="portfolio-slug">Slug URL</Label><Input id="portfolio-slug" placeholder="contoh-slug-proyek" value={form.slug} onChange={(e) => setForm((v) => ({ ...v, slug: e.target.value }))} /><p className="text-xs text-muted-foreground">Kosongkan untuk dibuat otomatis dari judul.</p></div><div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1"><Label htmlFor="portfolio-category">Kategori *</Label><select id="portfolio-category" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={form.category} onChange={(e) => setForm((v) => ({ ...v, category: e.target.value }))}>{isTitikSkala ? <><option value="HUNIAN">Hunian</option><option value="KOMERSIAL">Komersial</option><option value="HOSPITALITY">Hospitality</option></> : <><option value="INTERIOR">Interior</option><option value="EKSTERIOR">Eksterior</option></>}</select></div><div className="space-y-1"><Label htmlFor="portfolio-location">Lokasi</Label><Input id="portfolio-location" value={form.location} onChange={(e) => setForm((v) => ({ ...v, location: e.target.value }))} /></div></div><div className="grid gap-4 sm:grid-cols-3"><div className="space-y-1"><Label htmlFor="portfolio-year">Tahun desain</Label><Input id="portfolio-year" type="number" min="1900" max="2100" value={form.year} onChange={(e) => setForm((v) => ({ ...v, year: e.target.value }))} /></div><div className="space-y-1"><Label htmlFor="portfolio-status">Status desain</Label><Input id="portfolio-status" placeholder="Studi massa" value={form.status} onChange={(e) => setForm((v) => ({ ...v, status: e.target.value }))} /></div><div className="space-y-1"><Label htmlFor="portfolio-area">Luas</Label><Input id="portfolio-area" placeholder="opsional" value={form.area} onChange={(e) => setForm((v) => ({ ...v, area: e.target.value }))} /></div></div><div className="space-y-1"><Label htmlFor="portfolio-excerpt">Ringkasan</Label><Input id="portfolio-excerpt" value={form.excerpt} onChange={(e) => setForm((v) => ({ ...v, excerpt: e.target.value }))} /></div><div className="space-y-1"><Label htmlFor="portfolio-description">Deskripsi</Label><Textarea id="portfolio-description" rows={5} value={form.description} onChange={(e) => setForm((v) => ({ ...v, description: e.target.value }))} /></div><div className="grid grid-cols-2 gap-3"><div className="space-y-1"><Label htmlFor="portfolio-order">Urutan</Label><Input id="portfolio-order" type="number" value={form.sort_order} onChange={(e) => setForm((v) => ({ ...v, sort_order: e.target.value }))} /></div><div className="flex items-end gap-3 pb-2"><Switch id="portfolio-illustrative" checked={form.illustrative} onCheckedChange={(v) => setForm((x) => ({ ...x, illustrative: v }))} /><Label htmlFor="portfolio-illustrative">Studi ilustratif</Label></div>{!isJourney && <div className="flex items-end gap-3 pb-2"><Switch id="portfolio-featured" checked={form.featured} onCheckedChange={(v) => setForm((x) => ({ ...x, featured: v }))} /><Label htmlFor="portfolio-featured">Tampilkan di beranda</Label></div>}</div><div className="flex items-center gap-3"><Switch id="portfolio-published" checked={form.is_published} onCheckedChange={(v) => setForm((x) => ({ ...x, is_published: v }))} /><Label htmlFor="portfolio-published">{isTitikSkala ? "Tampilkan di situs Titik Skala" : "Tampilkan di situs Ruangkeruang"}</Label></div></div><DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Batal</Button><Button onClick={() => save.mutate()} disabled={!form.title || save.isPending}>{save.isPending ? "Menyimpan..." : "Simpan"}</Button></DialogFooter></DialogContent></Dialog>
-    <ConfirmDialog open={!!remove} onClose={() => setRemove(null)} onConfirm={() => { del.mutate(remove.id); setRemove(null); }} description={`Portfolio “${remove?.title}” beserta fotonya akan dihapus permanen.`} loading={del.isPending} />
-  </div>;
+
+  return (
+    <div className="space-y-6 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">{isJourney ? "Customer Journey Titik Skala" : isTitikSkala ? "Portofolio Titik Skala" : "Portfolio Ruangkeruang"}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{isJourney ? "Kelola dokumentasi perjalanan proyek bersama klien. Konten ini tampil pada halaman Customer Journey." : isTitikSkala ? "Kelola studi arsitektur khusus situs Titik Skala." : "Kelola portfolio yang tampil di website Ruangkeruang."}</p>
+        </div>
+        <Button asChild>
+          <Link href={`${pathname}/baru`}>
+            <Plus className="mr-2" size={16} />{isJourney ? "Tambah Customer Journey" : "Tambah proyek"}
+          </Link>
+        </Button>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {isLoading ? (
+          <div className="col-span-full py-12 text-center"><Loader2 className="mx-auto animate-spin" /></div>
+        ) : data.length === 0 ? (
+          <div className="col-span-full rounded-lg border border-dashed p-12 text-center text-muted-foreground">
+            {isJourney ? "Belum ada Customer Journey. Tambahkan dokumentasi perjalanan proyek pertama." : "Belum ada portfolio. Tambahkan karya pertama untuk mulai mengisi website."}
+          </div>
+        ) : data.map((item: any) => (
+          <article key={item.id} className="overflow-hidden rounded-lg border bg-card">
+            {item.cover_url ? (
+              <img src={item.cover_url} alt={item.title} className="aspect-[4/3] w-full object-cover" />
+            ) : (
+              <div className="grid aspect-[4/3] place-items-center bg-muted text-muted-foreground"><Images size={28} /></div>
+            )}
+            <div className="space-y-3 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold">{item.title}</h2>
+                  <p className="text-sm text-muted-foreground">{item.location || "Lokasi belum diisi"}</p>
+                </div>
+                <Badge variant="outline">{item.category}</Badge>
+              </div>
+              <p className="line-clamp-2 text-sm text-muted-foreground">{item.excerpt || "Tanpa ringkasan"}</p>
+              <div className="flex items-center justify-between gap-2">
+                <Badge className={item.is_published ? "bg-green-600" : "bg-slate-400"}>{item.is_published ? "Publik" : "Draft"}</Badge>
+                <div className="flex gap-1">
+                  <Button size="icon" variant="ghost" aria-label={`Edit ${item.title}`} asChild>
+                    <Link href={`${pathname}/${item.id}`}><Edit2 size={16} /></Link>
+                  </Button>
+                  <Button size="icon" variant="ghost" className="text-destructive" aria-label={`Hapus ${item.title}`} onClick={() => setRemove(item)}><Trash2 size={16} /></Button>
+                </div>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <ConfirmDialog open={!!remove} onClose={() => setRemove(null)} onConfirm={() => { del.mutate(remove.id); setRemove(null); }} description={`Portfolio "${remove?.title}" beserta fotonya akan dihapus permanen.`} loading={del.isPending} />
+    </div>
+  );
 }
