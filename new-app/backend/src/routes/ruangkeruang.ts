@@ -66,8 +66,8 @@ function slugify(value: string) {
   return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 170) || "item";
 }
 
-async function uniqueSlug(title: string, currentId?: bigint) {
-  const base = slugify(title);
+async function uniqueSlug(title: string, currentId?: bigint, manualSlug?: string) {
+  const base = slugify(String(manualSlug ?? "").trim() || title);
   let slug = base;
   let counter = 1;
   while (true) {
@@ -77,8 +77,8 @@ async function uniqueSlug(title: string, currentId?: bigint) {
   }
 }
 
-async function uniqueArticleSlug(title: string, currentId?: bigint) {
-  const base = slugify(title);
+async function uniqueArticleSlug(title: string, currentId?: bigint, manualSlug?: string) {
+  const base = slugify(String(manualSlug ?? "").trim() || title);
   let slug = base;
   let counter = 1;
   while (true) {
@@ -236,11 +236,11 @@ router.get("/portfolios", requirePermission("ruangkeruang", "view"), async (req,
 
 router.post("/portfolios", requirePermission("ruangkeruang", "manage"), async (req, res) => {
   const site = contentSite(req);
-  const { title, category, location, excerpt, description, is_published, sort_order, architecture } = req.body;
+  const { title, category, location, excerpt, description, is_published, sort_order, architecture, slug } = req.body;
   if (!title || !category) return res.status(400).json({ detail: "title dan category wajib diisi" });
   if (architecture != null && (typeof architecture !== "object" || Array.isArray(architecture))) return res.status(400).json({ detail: "Metadata arsitektur tidak valid" });
   const item = await prisma.ruangkeruangPortfolio.create({ data: {
-    site, slug: await uniqueSlug(title), title, category, location: location || null, excerpt: excerpt || null, description: description || null,
+    site, slug: await uniqueSlug(title, undefined, slug), title, category, location: location || null, excerpt: excerpt || null, description: description || null,
     architecture: site === "titik_skala" ? { ...(architecture ?? {}), collection: portfolioCollection(req) } : architecture ?? undefined,
     images: [], is_published: is_published === true || is_published === "true", sort_order: Number.parseInt(sort_order ?? "0", 10) || 0,
   }});
@@ -250,12 +250,15 @@ router.post("/portfolios", requirePermission("ruangkeruang", "manage"), async (r
 router.patch("/portfolios/:id", requirePermission("ruangkeruang", "manage"), async (req, res) => {
   const id = BigInt(req.params.id);
   const site = contentSite(req);
-  const { title, category, location, excerpt, description, is_published, sort_order, architecture } = req.body;
+  const { title, category, location, excerpt, description, is_published, sort_order, architecture, slug } = req.body;
   if (architecture != null && (typeof architecture !== "object" || Array.isArray(architecture))) return res.status(400).json({ detail: "Metadata arsitektur tidak valid" });
   const current = await prisma.ruangkeruangPortfolio.findFirst({ where: { id, site } });
   if (!current || !matchesPortfolioCollection(req, current.architecture)) return res.status(404).json({ detail: "Portfolio tidak ditemukan" });
+  const manualSlug = String(slug ?? "").trim();
   const item = await prisma.ruangkeruangPortfolio.update({ where: { id }, data: {
-    ...(title !== undefined ? { title, slug: await uniqueSlug(title, id) } : {}), ...(category !== undefined ? { category } : {}),
+    ...(title !== undefined ? { title } : {}),
+    ...(manualSlug || title !== undefined ? { slug: await uniqueSlug(title ?? current.title, id, manualSlug || undefined) } : {}),
+    ...(category !== undefined ? { category } : {}),
     ...(location !== undefined ? { location: location || null } : {}), ...(excerpt !== undefined ? { excerpt: excerpt || null } : {}),
     ...(description !== undefined ? { description: description || null } : {}), ...(architecture !== undefined ? { architecture: site === "titik_skala" ? { ...(architecture ?? {}), collection: portfolioCollection(req) } : architecture } : {}),
     ...(is_published !== undefined ? { is_published: is_published === true || is_published === "true" } : {}),
@@ -321,10 +324,10 @@ router.get("/articles-admin", requirePermission("ruangkeruang", "view"), async (
 
 router.post("/articles-admin", requirePermission("ruangkeruang", "manage"), imageUpload.single("cover"), async (req, res) => {
   const site = contentSite(req);
-  const { title, excerpt, content, category, author, read_time, is_published } = req.body;
+  const { title, excerpt, content, category, author, read_time, is_published, slug } = req.body;
   if (!title || !content || !category) return res.status(400).json({ detail: "title, content, dan category wajib diisi" });
   const item = await prisma.ruangkeruangArticle.create({ data: {
-    site, slug: await uniqueArticleSlug(title), title, excerpt: excerpt || null, content, category, author: author || (site === "titik_skala" ? "Titik Skala" : "Tim Ruangkeruang"),
+    site, slug: await uniqueArticleSlug(title, undefined, slug), title, excerpt: excerpt || null, content, category, author: author || (site === "titik_skala" ? "Titik Skala" : "Tim Ruangkeruang"),
     read_time: Number.parseInt(read_time ?? "5", 10) || 5, is_published: is_published === true || is_published === "true",
     published_at: is_published === true || is_published === "true" ? new Date() : null,
     cover_url: req.file ? `${siteStoragePrefix(site)}/${req.file.filename}` : null,
@@ -337,10 +340,13 @@ router.patch("/articles-admin/:id", requirePermission("ruangkeruang", "manage"),
   const site = contentSite(req);
   const current = await prisma.ruangkeruangArticle.findFirst({ where: { id, site } });
   if (!current) return res.status(404).json({ detail: "Artikel tidak ditemukan" });
-  const { title, excerpt, content, category, author, read_time, is_published } = req.body;
+  const { title, excerpt, content, category, author, read_time, is_published, slug } = req.body;
   const published = is_published === true || is_published === "true";
+  const manualSlug = String(slug ?? "").trim();
   const update: any = {
-    ...(title !== undefined ? { title, slug: await uniqueArticleSlug(title, id) } : {}), ...(excerpt !== undefined ? { excerpt: excerpt || null } : {}),
+    ...(title !== undefined ? { title } : {}),
+    ...(manualSlug || title !== undefined ? { slug: await uniqueArticleSlug(title ?? current.title, id, manualSlug || undefined) } : {}),
+    ...(excerpt !== undefined ? { excerpt: excerpt || null } : {}),
     ...(content !== undefined ? { content } : {}), ...(category !== undefined ? { category } : {}), ...(author !== undefined ? { author } : {}),
     ...(read_time !== undefined ? { read_time: Number.parseInt(read_time, 10) || 5 } : {}),
     ...(is_published !== undefined ? { is_published: published, published_at: published ? (current.published_at ?? new Date()) : null } : {}),

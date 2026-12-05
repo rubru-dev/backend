@@ -47,7 +47,7 @@ const GROUPS = [
 ];
 
 const emptyForm = {
-  nama_klien: "", jenis_jasa: "RENOVASI", deskripsi: "", budget: "",
+  nama_klien: "", slug: "", jenis_jasa: "RENOVASI", deskripsi: "", budget: "",
   luas: "", tanggal_selesai: "", is_published: false, sort_order: "0", scheduled_at: "",
 };
 
@@ -134,6 +134,7 @@ export default function WebsitePortofolioPage() {
     setEditing(item);
     setForm({
       nama_klien: item.nama_klien,
+      slug: item.slug ?? "",
       jenis_jasa: item.jenis_jasa,
       deskripsi: item.deskripsi ?? "",
       budget: String(item.budget),
@@ -241,6 +242,11 @@ export default function WebsitePortofolioPage() {
             <div className="space-y-1">
               <Label>Nama Klien *</Label>
               <Input value={form.nama_klien} onChange={(e) => setForm(f => ({ ...f, nama_klien: e.target.value }))} />
+            </div>
+            <div className="space-y-1">
+              <Label>Slug URL</Label>
+              <Input placeholder="contoh-slug-portofolio" value={form.slug} onChange={(e) => setForm(f => ({ ...f, slug: e.target.value }))} />
+              <p className="text-xs text-muted-foreground">Kosongkan untuk dibuat otomatis dari nama klien.</p>
             </div>
             <div className="space-y-1">
               <Label>Jenis Jasa *</Label>

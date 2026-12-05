@@ -100,6 +100,22 @@ function slugify(text: string): string {
     .replace(/-+/g, "-");
 }
 
+// Ensures `base` is unique for the given model, appending -1, -2, ... on collision.
+// `currentId` excludes the record itself when checking (for updates).
+async function uniqueSlugFor(
+  delegate: { findUnique: (args: { where: { slug: string } }) => Promise<{ id: bigint } | null> },
+  base: string,
+  currentId?: bigint,
+): Promise<string> {
+  let slug = base;
+  let counter = 1;
+  while (true) {
+    const found = await delegate.findUnique({ where: { slug } });
+    if (!found || found.id === currentId) return slug;
+    slug = `${base}-${counter++}`;
+  }
+}
+
 // ── Site Config ───────────────────────────────────────────────────────────────
 
 router.get("/config", async (_req, res) => {
@@ -400,16 +416,13 @@ router.get("/portfolio/:id", async (req, res) => {
 });
 
 router.post("/portfolio", async (req, res) => {
-  const { nama_klien, jenis_jasa, deskripsi, budget, luas, tanggal_selesai, is_published, sort_order, scheduled_at } = req.body;
+  const { nama_klien, jenis_jasa, deskripsi, budget, luas, tanggal_selesai, is_published, sort_order, scheduled_at, slug: slugInput } = req.body;
   if (!nama_klien || !jenis_jasa || !tanggal_selesai) {
     return res.status(400).json({ detail: "nama_klien, jenis_jasa, tanggal_selesai wajib diisi" });
   }
-  const baseSlug = slugify(nama_klien + "-" + jenis_jasa + "-" + new Date().getFullYear());
-  let slug = baseSlug;
-  let counter = 1;
-  while (await prisma.rbPortfolio.findUnique({ where: { slug } })) {
-    slug = `${baseSlug}-${counter++}`;
-  }
+  const manualSlug = String(slugInput ?? "").trim();
+  const baseSlug = slugify(manualSlug || `${nama_klien}-${jenis_jasa}-${new Date().getFullYear()}`);
+  const slug = await uniqueSlugFor(prisma.rbPortfolio, baseSlug);
   const item = await prisma.rbPortfolio.create({
     data: {
       slug,
@@ -429,7 +442,7 @@ router.post("/portfolio", async (req, res) => {
 
 router.patch("/portfolio/:id", async (req, res) => {
   const id = BigInt(req.params.id);
-  const { nama_klien, jenis_jasa, deskripsi, budget, luas, tanggal_selesai, is_published, sort_order, scheduled_at } = req.body;
+  const { nama_klien, jenis_jasa, deskripsi, budget, luas, tanggal_selesai, is_published, sort_order, scheduled_at, slug: slugInput } = req.body;
   const update: Record<string, unknown> = { updated_at: new Date() };
   if (nama_klien !== undefined) update.nama_klien = nama_klien;
   if (jenis_jasa !== undefined) update.jenis_jasa = jenis_jasa;
@@ -440,6 +453,8 @@ router.patch("/portfolio/:id", async (req, res) => {
   if (is_published !== undefined) update.is_published = is_published === true || is_published === "true";
   if (sort_order !== undefined) update.sort_order = parseInt(sort_order);
   if (scheduled_at !== undefined) update.scheduled_at = scheduled_at ? new Date(scheduled_at) : null;
+  const manualSlug = String(slugInput ?? "").trim();
+  if (manualSlug) update.slug = await uniqueSlugFor(prisma.rbPortfolio, slugify(manualSlug), id);
   const item = await prisma.rbPortfolio.update({ where: { id }, data: update });
   res.json({ data: { ...item, budget: Number(item.budget), luas: Number(item.luas) } });
 });
@@ -545,16 +560,13 @@ router.get("/project/:id", async (req, res) => {
 });
 
 router.post("/project", async (req, res) => {
-  const { nama_klien, jenis_jasa, lokasi, budget, luas, tanggal_mulai, tanggal_selesai_estimasi, progress, progress_desc, status, deskripsi, is_published, scheduled_at } = req.body;
+  const { nama_klien, jenis_jasa, lokasi, budget, luas, tanggal_mulai, tanggal_selesai_estimasi, progress, progress_desc, status, deskripsi, is_published, scheduled_at, slug: slugInput } = req.body;
   if (!nama_klien || !jenis_jasa || !tanggal_mulai) {
     return res.status(400).json({ detail: "nama_klien, jenis_jasa, tanggal_mulai wajib diisi" });
   }
-  const baseSlug = slugify(nama_klien + "-" + jenis_jasa + "-" + new Date().getFullYear());
-  let slug = baseSlug;
-  let counter = 1;
-  while (await prisma.rbProject.findUnique({ where: { slug } })) {
-    slug = `${baseSlug}-${counter++}`;
-  }
+  const manualSlug = String(slugInput ?? "").trim();
+  const baseSlug = slugify(manualSlug || `${nama_klien}-${jenis_jasa}-${new Date().getFullYear()}`);
+  const slug = await uniqueSlugFor(prisma.rbProject, baseSlug);
   const item = await prisma.rbProject.create({
     data: {
       slug, nama_klien, jenis_jasa,
@@ -576,7 +588,7 @@ router.post("/project", async (req, res) => {
 
 router.patch("/project/:id", async (req, res) => {
   const id = BigInt(req.params.id);
-  const { nama_klien, jenis_jasa, lokasi, budget, luas, tanggal_mulai, tanggal_selesai_estimasi, progress, progress_desc, status, deskripsi, is_published, scheduled_at } = req.body;
+  const { nama_klien, jenis_jasa, lokasi, budget, luas, tanggal_mulai, tanggal_selesai_estimasi, progress, progress_desc, status, deskripsi, is_published, scheduled_at, slug: slugInput } = req.body;
   const update: Record<string, unknown> = { updated_at: new Date() };
   if (nama_klien !== undefined) update.nama_klien = nama_klien;
   if (jenis_jasa !== undefined) update.jenis_jasa = jenis_jasa;
@@ -591,6 +603,8 @@ router.patch("/project/:id", async (req, res) => {
   if (deskripsi !== undefined) update.deskripsi = deskripsi || null;
   if (is_published !== undefined) update.is_published = is_published === true || is_published === "true";
   if (scheduled_at !== undefined) update.scheduled_at = scheduled_at ? new Date(scheduled_at) : null;
+  const manualSlug = String(slugInput ?? "").trim();
+  if (manualSlug) update.slug = await uniqueSlugFor(prisma.rbProject, slugify(manualSlug), id);
   const item = await prisma.rbProject.update({ where: { id }, data: update });
   res.json({ data: { ...item, budget: Number(item.budget), luas: Number(item.luas) } });
 });
@@ -703,16 +717,13 @@ router.get("/artikel/:id", async (req, res) => {
 });
 
 router.post("/artikel", artikelUpload.single("cover"), async (req, res) => {
-  const { judul, excerpt, konten, kategori, author, read_time, is_published, scheduled_at } = req.body;
+  const { judul, excerpt, konten, kategori, author, read_time, is_published, scheduled_at, slug: slugInput } = req.body;
   if (!judul || !konten || !kategori) {
     return res.status(400).json({ detail: "judul, konten, kategori wajib diisi" });
   }
-  const baseSlug = slugify(judul);
-  let slug = baseSlug;
-  let counter = 1;
-  while (await prisma.rbArtikel.findUnique({ where: { slug } })) {
-    slug = `${baseSlug}-${counter++}`;
-  }
+  const manualSlug = String(slugInput ?? "").trim();
+  const baseSlug = slugify(manualSlug || judul);
+  const slug = await uniqueSlugFor(prisma.rbArtikel, baseSlug);
   const publish = is_published === true || is_published === "true";
   const item = await prisma.rbArtikel.create({
     data: {
@@ -733,7 +744,7 @@ router.patch("/artikel/:id", artikelUpload.single("cover"), async (req, res) => 
   const existing = await prisma.rbArtikel.findUnique({ where: { id } });
   if (!existing) return res.status(404).json({ detail: "Artikel tidak ditemukan" });
 
-  const { judul, excerpt, konten, kategori, author, read_time, is_published, scheduled_at } = req.body;
+  const { judul, excerpt, konten, kategori, author, read_time, is_published, scheduled_at, slug: slugInput } = req.body;
   const update: Record<string, unknown> = { updated_at: new Date() };
   if (judul !== undefined) update.judul = judul;
   if (excerpt !== undefined) update.excerpt = excerpt || null;
@@ -748,6 +759,8 @@ router.patch("/artikel/:id", artikelUpload.single("cover"), async (req, res) => 
     if (!publish) update.published_at = null;
   }
   if (scheduled_at !== undefined) update.scheduled_at = scheduled_at ? new Date(scheduled_at) : null;
+  const manualSlug = String(slugInput ?? "").trim();
+  if (manualSlug) update.slug = await uniqueSlugFor(prisma.rbArtikel, slugify(manualSlug), id);
   if (req.file) {
     if (existing.cover_path) {
       const old = path.resolve(config.storagePath, existing.cover_path);

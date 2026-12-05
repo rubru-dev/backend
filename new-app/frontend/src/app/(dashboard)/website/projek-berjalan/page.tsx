@@ -53,7 +53,7 @@ const GROUPS = [
 ];
 
 const emptyForm = {
-  nama_klien: "", jenis_jasa: "RENOVASI", lokasi: "", budget: "",
+  nama_klien: "", slug: "", jenis_jasa: "RENOVASI", lokasi: "", budget: "",
   luas: "", tanggal_mulai: "", tanggal_selesai_estimasi: "",
   progress: "0", progress_desc: "", status: "Dalam Proses", deskripsi: "", is_published: false, scheduled_at: "",
 };
@@ -140,6 +140,7 @@ export default function WebsiteProjekBerjalanPage() {
     setEditing(item);
     setForm({
       nama_klien: item.nama_klien,
+      slug: item.slug ?? "",
       jenis_jasa: item.jenis_jasa,
       lokasi: item.lokasi ?? "",
       budget: String(item.budget),
@@ -257,6 +258,11 @@ export default function WebsiteProjekBerjalanPage() {
             <div className="space-y-1">
               <Label>Nama Klien *</Label>
               <Input value={form.nama_klien} onChange={(e) => setForm(f => ({ ...f, nama_klien: e.target.value }))} />
+            </div>
+            <div className="space-y-1">
+              <Label>Slug URL</Label>
+              <Input placeholder="contoh-slug-projek" value={form.slug} onChange={(e) => setForm(f => ({ ...f, slug: e.target.value }))} />
+              <p className="text-xs text-muted-foreground">Kosongkan untuk dibuat otomatis dari nama klien.</p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">

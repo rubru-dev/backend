@@ -42,7 +42,7 @@ function artikelStatusBadge(item: { is_published: boolean; scheduled_at?: string
 const STORAGE = "/api/v1";
 
 const emptyForm = {
-  judul: "", excerpt: "", konten: "", kategori: "",
+  judul: "", slug: "", excerpt: "", konten: "", kategori: "",
   author: "Tim RubahRumah", read_time: "5", is_published: false, scheduled_at: "",
 };
 
@@ -130,7 +130,7 @@ export default function WebsiteArtikelPage() {
   function openEdit(item: any) {
     setEditing(item);
     setForm({
-      judul: item.judul, excerpt: item.excerpt ?? "",
+      judul: item.judul, slug: item.slug ?? "", excerpt: item.excerpt ?? "",
       konten: "", kategori: item.kategori,
       author: item.author, read_time: String(item.read_time),
       is_published: item.is_published,
@@ -313,6 +313,12 @@ export default function WebsiteArtikelPage() {
             <div className="space-y-1">
               <Label>Judul *</Label>
               <Input value={form.judul} onChange={(e) => setForm(f => ({ ...f, judul: e.target.value }))} />
+            </div>
+
+            <div className="space-y-1">
+              <Label>Slug URL</Label>
+              <Input placeholder="contoh-slug-artikel" value={form.slug} onChange={(e) => setForm(f => ({ ...f, slug: e.target.value }))} />
+              <p className="text-xs text-muted-foreground">Kosongkan untuk dibuat otomatis dari judul.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
