@@ -9,7 +9,7 @@
 #   ./deploy-pm2.sh --skip-backup   # lewati pg_dump
 #   ./deploy-pm2.sh --backend-only  # backend saja
 #   ./deploy-pm2.sh --frontend-only # frontend saja
-#   BACKUP_KEEP=20 ./deploy-pm2.sh  # simpan 20 backup terbaru (default 10), sisanya auto-hapus
+#   BACKUP_KEEP=20 ./deploy-pm2.sh  # simpan 20 backup terbaru (default 2), sisanya auto-hapus
 #
 # KENAPA SKRIP INI ADA:
 # `pm2 restart` TIDAK me-rebuild. Produksi menjalankan hasil compile
@@ -36,7 +36,7 @@ BACKUP_DIR="${BACKUP_DIR:-/root}"
 # Jumlah backup terbaru yang disimpan — sisanya dihapus otomatis tiap deploy sukses.
 # Ini mencegah kejadian 30 Nov 2026: 108 backup menumpuk (35GB) sampai disk 100% penuh
 # dan deploy gagal di tengah jalan karena pg_dump tidak bisa menulis.
-BACKUP_KEEP="${BACKUP_KEEP:-10}"
+BACKUP_KEEP="${BACKUP_KEEP:-2}"
 
 # ── Flag ──────────────────────────────────────────────────────────────────────
 FORCE_DB=false
