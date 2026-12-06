@@ -296,6 +296,20 @@ router.post("/portfolios/:id/images", requirePermission("ruangkeruang", "manage"
   res.json({ data: { ...updated, cover_url: imageUrl(updated.cover_url), images: uploaded.map(imageUrl) } });
 });
 
+router.patch("/portfolios/:id/images/view", requirePermission("ruangkeruang", "manage"), async (req, res) => {
+  const id = BigInt(req.params.id);
+  const image = String(req.body.image ?? "");
+  const viewKey = String(req.body.viewKey ?? "").trim();
+  const item = await prisma.ruangkeruangPortfolio.findFirst({ where: { id, site: contentSite(req) } });
+  const images = Array.isArray(item?.images) ? item.images.filter((v): v is string => typeof v === "string") : [];
+  if (!item || !image || !images.includes(image) || !matchesPortfolioCollection(req, item.architecture)) return res.status(404).json({ detail: "Gambar tidak ditemukan" });
+  const architecture = item.architecture && typeof item.architecture === "object" && !Array.isArray(item.architecture) ? item.architecture as Record<string, unknown> : {};
+  const mediaViews: Record<string, string> = architecture.mediaViews && typeof architecture.mediaViews === "object" && !Array.isArray(architecture.mediaViews) ? { ...(architecture.mediaViews as Record<string, string>) } : {};
+  if (viewKey) mediaViews[image] = viewKey; else delete mediaViews[image];
+  const updated = await prisma.ruangkeruangPortfolio.update({ where: { id }, data: { architecture: { ...architecture, mediaViews } as Prisma.InputJsonObject } });
+  res.json({ data: updated });
+});
+
 router.delete("/portfolios/:id/images", requirePermission("ruangkeruang", "manage"), async (req, res) => {
   const id = BigInt(req.params.id);
   const image = String(req.body.image ?? "");
@@ -307,7 +321,9 @@ router.delete("/portfolios/:id/images", requirePermission("ruangkeruang", "manag
   const architecture = item.architecture && typeof item.architecture === "object" && !Array.isArray(item.architecture) ? item.architecture as Record<string, unknown> : {};
   const mediaKinds: Record<string, string> = architecture.mediaKinds && typeof architecture.mediaKinds === "object" && !Array.isArray(architecture.mediaKinds) ? { ...(architecture.mediaKinds as Record<string, string>) } : {};
   delete mediaKinds[image];
-  const updated = await prisma.ruangkeruangPortfolio.update({ where: { id }, data: { cover_url, images, architecture: { ...architecture, mediaKinds } as Prisma.InputJsonObject } });
+  const mediaViews: Record<string, string> = architecture.mediaViews && typeof architecture.mediaViews === "object" && !Array.isArray(architecture.mediaViews) ? { ...(architecture.mediaViews as Record<string, string>) } : {};
+  delete mediaViews[image];
+  const updated = await prisma.ruangkeruangPortfolio.update({ where: { id }, data: { cover_url, images, architecture: { ...architecture, mediaKinds, mediaViews } as Prisma.InputJsonObject } });
   res.json({ data: updated });
 });
 

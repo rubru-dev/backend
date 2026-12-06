@@ -82,6 +82,21 @@ export default function RuangkeruangPortfolioEditPage() {
     onError: () => toast.error("Foto gagal diupload"),
   });
 
+  const setView = useMutation({
+    mutationFn: ({ image, viewKey }: { image: string; viewKey: string }) => ruangkeruangApi.setPortfolioImageView(id, image, viewKey, site, collection),
+    onSuccess: () => refresh(),
+    onError: () => toast.error("Sudut foto gagal disimpan"),
+  });
+
+  const removeImage = useMutation({
+    mutationFn: (image: string) => ruangkeruangApi.deletePortfolioImage(id, image, site, collection),
+    onSuccess: () => { toast.success("Foto dihapus"); refresh(); },
+    onError: () => toast.error("Foto gagal dihapus"),
+  });
+
+  const images: string[] = Array.isArray(item?.images) ? item.images.filter((v: unknown): v is string => typeof v === "string") : [];
+  const mediaViews: Record<string, string> = item?.architecture?.mediaViews ?? {};
+
   if (isLoading) return <div className="flex h-64 items-center justify-center"><Loader2 className="animate-spin" /></div>;
   if (!item) return <div className="p-6 text-muted-foreground">Konten tidak ditemukan. <Link href={basePath} className="underline">Kembali</Link></div>;
 
@@ -208,6 +223,31 @@ export default function RuangkeruangPortfolioEditPage() {
           <ImagePlus className="mr-2" size={16} />
           {upload.isPending ? "Mengupload..." : "Upload foto"}
         </Button>
+
+        {images.length > 0 && (
+          <div className="space-y-2 pt-2">
+            <Label>Semua foto ({images.length})</Label>
+            <p className="text-xs text-muted-foreground">
+              Isi &ldquo;Sudut&rdquo; (contoh: depan, samping-kiri, belakang) pada minimal 2 foto model/maket proyek ini agar muncul di viewer 3D beranda.
+            </p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {images.map((image) => (
+                <div key={image} className="space-y-1 rounded-md border p-2">
+                  <img src={`/storage/${image}`} alt="" className="aspect-[4/3] w-full rounded object-cover" />
+                  <Input
+                    placeholder="Sudut (opsional)"
+                    defaultValue={mediaViews[image] ?? ""}
+                    onBlur={(e) => { if (e.target.value !== (mediaViews[image] ?? "")) setView.mutate({ image, viewKey: e.target.value }); }}
+                    className="h-8 text-xs"
+                  />
+                  <Button type="button" variant="ghost" size="sm" className="h-7 w-full text-xs text-destructive" onClick={() => removeImage.mutate(image)} disabled={removeImage.isPending}>
+                    Hapus
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
