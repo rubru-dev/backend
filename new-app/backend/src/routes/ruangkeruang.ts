@@ -310,6 +310,41 @@ router.patch("/portfolios/:id/images/view", requirePermission("ruangkeruang", "m
   res.json({ data: updated });
 });
 
+router.patch("/portfolios/:id/images/time", requirePermission("ruangkeruang", "manage"), async (req, res) => {
+  const id = BigInt(req.params.id);
+  const image = String(req.body.image ?? "");
+  const timeOfDay = String(req.body.timeOfDay ?? "").trim().toUpperCase();
+  const item = await prisma.ruangkeruangPortfolio.findFirst({ where: { id, site: contentSite(req) } });
+  const images = Array.isArray(item?.images) ? item.images.filter((v): v is string => typeof v === "string") : [];
+  if (!item || !image || !images.includes(image) || !matchesPortfolioCollection(req, item.architecture)) return res.status(404).json({ detail: "Gambar tidak ditemukan" });
+  if (timeOfDay && !["PAGI", "SIANG", "SORE", "MALAM"].includes(timeOfDay)) return res.status(400).json({ detail: "Waktu tidak valid" });
+  const architecture = item.architecture && typeof item.architecture === "object" && !Array.isArray(item.architecture) ? item.architecture as Record<string, unknown> : {};
+  const mediaTimeOfDay: Record<string, string> = architecture.mediaTimeOfDay && typeof architecture.mediaTimeOfDay === "object" && !Array.isArray(architecture.mediaTimeOfDay) ? { ...(architecture.mediaTimeOfDay as Record<string, string>) } : {};
+  if (timeOfDay) mediaTimeOfDay[image] = timeOfDay; else delete mediaTimeOfDay[image];
+  const updated = await prisma.ruangkeruangPortfolio.update({ where: { id }, data: { architecture: { ...architecture, mediaTimeOfDay } as Prisma.InputJsonObject } });
+  res.json({ data: updated });
+});
+
+router.patch("/portfolios/:id/images/hotspots", requirePermission("ruangkeruang", "manage"), async (req, res) => {
+  const id = BigInt(req.params.id);
+  const image = String(req.body.image ?? "");
+  const rawHotspots = Array.isArray(req.body.hotspots) ? req.body.hotspots : [];
+  const item = await prisma.ruangkeruangPortfolio.findFirst({ where: { id, site: contentSite(req) } });
+  const images = Array.isArray(item?.images) ? item.images.filter((v): v is string => typeof v === "string") : [];
+  if (!item || !image || !images.includes(image) || !matchesPortfolioCollection(req, item.architecture)) return res.status(404).json({ detail: "Gambar tidak ditemukan" });
+  const hotspots = rawHotspots.flatMap((spot: unknown) => {
+    if (!spot || typeof spot !== "object") return [];
+    const s = spot as Record<string, unknown>;
+    if (typeof s.x !== "number" || typeof s.y !== "number" || typeof s.title !== "string" || !s.title) return [];
+    return [{ x: s.x, y: s.y, title: s.title, ...(typeof s.material === "string" && s.material ? { material: s.material } : {}), ...(typeof s.note === "string" && s.note ? { note: s.note } : {}) }];
+  });
+  const architecture = item.architecture && typeof item.architecture === "object" && !Array.isArray(item.architecture) ? item.architecture as Record<string, unknown> : {};
+  const mediaHotspots: Record<string, unknown> = architecture.mediaHotspots && typeof architecture.mediaHotspots === "object" && !Array.isArray(architecture.mediaHotspots) ? { ...(architecture.mediaHotspots as Record<string, unknown>) } : {};
+  if (hotspots.length) mediaHotspots[image] = hotspots; else delete mediaHotspots[image];
+  const updated = await prisma.ruangkeruangPortfolio.update({ where: { id }, data: { architecture: { ...architecture, mediaHotspots } as Prisma.InputJsonObject } });
+  res.json({ data: updated });
+});
+
 router.delete("/portfolios/:id/images", requirePermission("ruangkeruang", "manage"), async (req, res) => {
   const id = BigInt(req.params.id);
   const image = String(req.body.image ?? "");
@@ -323,7 +358,11 @@ router.delete("/portfolios/:id/images", requirePermission("ruangkeruang", "manag
   delete mediaKinds[image];
   const mediaViews: Record<string, string> = architecture.mediaViews && typeof architecture.mediaViews === "object" && !Array.isArray(architecture.mediaViews) ? { ...(architecture.mediaViews as Record<string, string>) } : {};
   delete mediaViews[image];
-  const updated = await prisma.ruangkeruangPortfolio.update({ where: { id }, data: { cover_url, images, architecture: { ...architecture, mediaKinds, mediaViews } as Prisma.InputJsonObject } });
+  const mediaTimeOfDay: Record<string, string> = architecture.mediaTimeOfDay && typeof architecture.mediaTimeOfDay === "object" && !Array.isArray(architecture.mediaTimeOfDay) ? { ...(architecture.mediaTimeOfDay as Record<string, string>) } : {};
+  delete mediaTimeOfDay[image];
+  const mediaHotspots: Record<string, unknown> = architecture.mediaHotspots && typeof architecture.mediaHotspots === "object" && !Array.isArray(architecture.mediaHotspots) ? { ...(architecture.mediaHotspots as Record<string, unknown>) } : {};
+  delete mediaHotspots[image];
+  const updated = await prisma.ruangkeruangPortfolio.update({ where: { id }, data: { cover_url, images, architecture: { ...architecture, mediaKinds, mediaViews, mediaTimeOfDay, mediaHotspots } as Prisma.InputJsonObject } });
   res.json({ data: updated });
 });
 

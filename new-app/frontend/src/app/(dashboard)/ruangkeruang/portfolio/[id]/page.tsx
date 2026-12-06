@@ -147,6 +147,18 @@ export default function RuangkeruangPortfolioEditPage() {
     onError: () => toast.error("Sudut foto gagal disimpan"),
   });
 
+  const setTime = useMutation({
+    mutationFn: ({ image, timeOfDay }: { image: string; timeOfDay: string }) => ruangkeruangApi.setPortfolioImageTime(id, image, timeOfDay, site, collection),
+    onSuccess: () => refresh(),
+    onError: () => toast.error("Waktu foto gagal disimpan"),
+  });
+
+  const setHotspots = useMutation({
+    mutationFn: ({ image, hotspots }: { image: string; hotspots: unknown[] }) => ruangkeruangApi.setPortfolioImageHotspots(id, image, hotspots, site, collection),
+    onSuccess: () => refresh(),
+    onError: () => toast.error("Hotspot foto gagal disimpan"),
+  });
+
   const removeImage = useMutation({
     mutationFn: (image: string) => ruangkeruangApi.deletePortfolioImage(id, image, site, collection),
     onSuccess: () => { toast.success("Foto dihapus"); refresh(); },
@@ -155,6 +167,20 @@ export default function RuangkeruangPortfolioEditPage() {
 
   const images: string[] = Array.isArray(item?.images) ? item.images.filter((v: unknown): v is string => typeof v === "string") : [];
   const mediaViews: Record<string, string> = item?.architecture?.mediaViews ?? {};
+  const mediaTimeOfDay: Record<string, string> = item?.architecture?.mediaTimeOfDay ?? {};
+  const mediaHotspots: Record<string, { x: number; y: number; title: string; material?: string; note?: string }[]> = item?.architecture?.mediaHotspots ?? {};
+
+  function hotspotsToText(spots: { x: number; y: number; title: string; material?: string; note?: string }[] | undefined) {
+    return (spots ?? []).map((s) => [s.x, s.y, s.title, s.material ?? "", s.note ?? ""].join("|")).join("\n");
+  }
+  function parseHotspotsText(text: string) {
+    return text.split("\n").map((line) => line.trim()).filter(Boolean).flatMap((line) => {
+      const [x, y, title, material, note] = line.split("|").map((part) => part.trim());
+      const nx = Number(x); const ny = Number(y);
+      if (!Number.isFinite(nx) || !Number.isFinite(ny) || !title) return [];
+      return [{ x: nx, y: ny, title, ...(material ? { material } : {}), ...(note ? { note } : {}) }];
+    });
+  }
 
   if (isLoading) return <div className="flex h-64 items-center justify-center"><Loader2 className="animate-spin" /></div>;
   if (!item) return <div className="p-6 text-muted-foreground">Konten tidak ditemukan. <Link href={basePath} className="underline">Kembali</Link></div>;
@@ -288,6 +314,7 @@ export default function RuangkeruangPortfolioEditPage() {
             <Label>Semua foto ({images.length})</Label>
             <p className="text-xs text-muted-foreground">
               Isi &ldquo;Sudut&rdquo; (contoh: depan, samping-kiri, belakang) pada minimal 2 foto model/maket proyek ini agar muncul di viewer 3D beranda. Angka di pojok setiap foto adalah indeksnya — dipakai pada field &ldquo;indeks foto&rdquo; di bawah.
+              {!isJourney && " Isi “Waktu foto” pada minimal 2 foto yang sama posisinya agar muncul di slider pagi/sore/malam. “Hotspot material” menandai titik material pada 1 foto (format per baris: x|y|judul|material|catatan, x dan y dalam persen 0-100)."}
             </p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {images.map((image, index) => (
@@ -300,6 +327,28 @@ export default function RuangkeruangPortfolioEditPage() {
                     onBlur={(e) => { if (e.target.value !== (mediaViews[image] ?? "")) setView.mutate({ image, viewKey: e.target.value }); }}
                     className="h-8 text-xs"
                   />
+                  {!isJourney && (
+                    <>
+                      <select
+                        className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+                        defaultValue={mediaTimeOfDay[image] ?? ""}
+                        onBlur={(e) => { if (e.target.value !== (mediaTimeOfDay[image] ?? "")) setTime.mutate({ image, timeOfDay: e.target.value }); }}
+                      >
+                        <option value="">Waktu foto (opsional)</option>
+                        <option value="PAGI">Pagi</option>
+                        <option value="SIANG">Siang</option>
+                        <option value="SORE">Sore</option>
+                        <option value="MALAM">Malam</option>
+                      </select>
+                      <Textarea
+                        placeholder={"Hotspot material (opsional)\nx|y|judul|material|catatan per baris"}
+                        defaultValue={hotspotsToText(mediaHotspots[image])}
+                        onBlur={(e) => { const next = parseHotspotsText(e.target.value); if (JSON.stringify(next) !== JSON.stringify(mediaHotspots[image] ?? [])) setHotspots.mutate({ image, hotspots: next }); }}
+                        rows={2}
+                        className="text-xs"
+                      />
+                    </>
+                  )}
                   <Button type="button" variant="ghost" size="sm" className="h-7 w-full text-xs text-destructive" onClick={() => removeImage.mutate(image)} disabled={removeImage.isPending}>
                     Hapus
                   </Button>
