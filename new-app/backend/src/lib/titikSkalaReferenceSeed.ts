@@ -22,21 +22,21 @@ export const referenceProjects = [
     location: "Pondok Indah", year: 2026, status: "Studi massa", area: "",
     excerpt: "Studi massa hunian di Pondok Indah.",
     description: "The Linear Residence merupakan konten studi ilustratif pada arsip referensi desain Titik Skala, dengan kategori hunian, lokasi Pondok Indah, tahun desain 2026, dan status studi massa.\n\nGambar serta narasi proyek dapat dilengkapi oleh studio. Konten ini bukan dokumentasi proyek terbangun.",
-    hasClay: false,
+    hasClay: true,
   },
   {
     slug: "rumah-sela", title: "Rumah Sela", category: "HUNIAN",
     location: "Dago, Bandung", year: 2026, status: "Dalam desain", area: "",
     excerpt: "Hunian berkontur dengan komposisi batu vulkanik dan paviliun kayu jati yang merespons kabut pagi dataran tinggi.",
     description: "Hunian berkontur dengan komposisi batu vulkanik dan paviliun kayu jati yang merespons kabut pagi dataran tinggi.\n\nStudi ilustratif dari mockup desain Titik Skala, dengan lokasi Dago, Bandung, tahun desain 2026, dan status dalam desain. Bukan dokumentasi proyek terbangun.",
-    hasClay: false,
+    hasClay: true,
   },
   {
     slug: "sunken-pavilion-ubud", title: "Sunken Pavilion Ubud", category: "HOSPITALITY",
     location: "Ubud, Bali", year: 2025, status: "Gambar kerja", area: "",
     excerpt: "Studi perancangan hospitality di Ubud, Bali.",
     description: "Sunken Pavilion Ubud merupakan studi ilustratif pada arsip referensi desain Titik Skala, dengan kategori hospitality, lokasi Ubud, Bali, tahun desain 2025, dan status gambar kerja.\n\nGambar serta narasi proyek dapat dilengkapi oleh studio. Konten ini bukan dokumentasi proyek terbangun.",
-    hasClay: false,
+    hasClay: true,
   },
 ];
 
