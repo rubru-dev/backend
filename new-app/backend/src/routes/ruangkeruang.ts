@@ -3,11 +3,24 @@ import { Prisma } from "@prisma/client";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
+import rateLimit from 'express-rate-limit';
+import { createHash } from 'node:crypto';
 import { prisma } from "../lib/prisma";
 import { requirePermission } from "../middleware/requireRole";
 import { config } from "../config";
 
 const router = Router();
+const studioLeadLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 3,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  // Next.js forwards submissions server-side: its IP is shared by all visitors.
+  // Limit repeated submissions per destination number without storing that number as a key.
+  keyGenerator: req => createHash('sha256').update(String(req.body?.whatsapp ?? '').replace(/\D/g, '')).digest('hex'),
+  skip: req => req.body?.source !== 'titik_skala',
+  handler: (_req, res) => res.status(429).json({ detail: 'Batas pengiriman brief tercapai. Silakan coba kembali nanti.' }),
+});
 
 const uploadDir = path.resolve(config.storagePath, "website", "ruangkeruang");
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
@@ -144,7 +157,7 @@ router.get("/articles/:slug", async (req, res) => {
   res.json({ data: { ...item, cover_url: imageUrl(item.cover_url) } });
 });
 
-router.post("/leads", async (req, res) => {
+router.post("/leads", studioLeadLimiter, async (req, res) => {
   const { name, whatsapp, email, service_type, location, budget, detail, message } = req.body;
   const source = req.body.source === "titik_skala" ? "titik_skala" : "ruangkeruang";
   if (!name?.trim() || !whatsapp?.trim()) return res.status(400).json({ detail: "Nama dan WhatsApp wajib diisi" });
