@@ -4,7 +4,6 @@
 #
 # Pakai:
 #   ./deploy-pm2.sh                 # deploy normal (backup DB → pull → build → restart)
-#   ./deploy-pm2.sh --force-db      # izinkan prisma db push --accept-data-loss
 #   ./deploy-pm2.sh --skip-db       # lewati langkah prisma sepenuhnya
 #   ./deploy-pm2.sh --skip-backup   # lewati pg_dump
 #   ./deploy-pm2.sh --backend-only  # backend saja
@@ -39,14 +38,12 @@ BACKUP_DIR="${BACKUP_DIR:-/root}"
 BACKUP_KEEP="${BACKUP_KEEP:-2}"
 
 # ── Flag ──────────────────────────────────────────────────────────────────────
-FORCE_DB=false
 SKIP_DB=false
 SKIP_BACKUP=false
 DO_BACKEND=true
 DO_FRONTEND=true
 for arg in "$@"; do
   case "$arg" in
-    --force-db)      FORCE_DB=true ;;
     --skip-db)       SKIP_DB=true ;;
     --skip-backup)   SKIP_BACKUP=true ;;
     --backend-only)  DO_FRONTEND=false ;;
@@ -126,28 +123,17 @@ if [ "$DO_BACKEND" = true ]; then
   ok "Dependencies backend terpasang"
 
   if [ "$SKIP_DB" = false ]; then
-    step "3. Backend — Prisma (generate + sync schema)"
+    step "3. Backend — Prisma (generate + migrate deploy)"
     npx prisma generate
     ok "Prisma client di-generate"
 
-    # db push dicoba TANPA --accept-data-loss dulu (aman).
-    # Kalau gagal karena perlu perubahan destruktif, berhenti dengan instruksi jelas.
-    if npx prisma db push; then
-      ok "Schema DB sinkron"
-    else
-      if [ "$FORCE_DB" = true ]; then
-        warn "db push perlu --accept-data-loss. Mengulang dengan flag tersebut (--force-db aktif)..."
-        npx prisma db push --accept-data-loss
-        ok "Schema DB sinkron (dengan --accept-data-loss)"
-      else
-        echo ""
-        fail "prisma db push perlu persetujuan perubahan berisiko.
-  Periksa peringatannya di atas. Kalau perubahannya memang aman
-  (mis. hanya menambah index unik / tabel baru), jalankan ulang dengan:
-      ./deploy-pm2.sh --force-db
-  JANGAN pakai --force-db kalau peringatannya menyebut kolom/tabel akan DIHAPUS."
-      fi
-    fi
+    # Wajib memakai migration history. Khusus pemisahan bukti Timeline Konten,
+    # migration menyalin task_image lama ke kolom stage yang tepat sebelum kolom
+    # lama dihapus. `prisma db push --accept-data-loss` akan melewati penyalinan
+    # tersebut dan dapat menghilangkan referensi bukti lama.
+    npx prisma migrate deploy
+    npx prisma migrate status
+    ok "Seluruh migration production sudah diterapkan"
     step "3.5 Sync akses Addendum Kontrak"
     npm run sync-addendum-access
     ok "Akses Addendum tersinkron untuk role Sales dan Sales Admin"

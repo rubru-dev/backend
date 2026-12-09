@@ -8,6 +8,7 @@ import { requireRole, requirePermission } from "../middleware/requireRole";
 import { syncInstagram, syncTikTok, syncYouTube, syncInstagramAccountLevel } from "../lib/socialSync";
 import { getPagination, paginateResponse } from "../middleware/pagination";
 import { sendNotifToRoles, FRONTEND_URL } from "../lib/notify";
+import { contentTimelineEvidenceField } from "../lib/contentTimelineEvidence";
 
 const router = Router();
 
@@ -23,12 +24,6 @@ const contentTimelineUpload = multer({
   }),
   limits: { fileSize: 25 * 1024 * 1024 },
 });
-
-const STAGE_IMAGE_FIELD = {
-  planning: "planning_image",
-  produksi: "produksi_image",
-  upload: "upload_image",
-} as const;
 
 function serialize(c: { id: bigint; judul: string | null; deskripsi: string | null; platform: string | null; tanggal_publish: Date | null; tanggal_upload: Date | null; status: string | null; bulan: number | null; tahun: number | null; planning_status: string | null; produksi_status: string | null; upload_status: string | null; catatan_revisi: string | null; hd_bd_signature?: string | null; hd_bd_signed_at?: Date | null; planning_image?: string | null; produksi_image?: string | null; upload_image?: string | null; created_at: Date | null; user?: { id: bigint; name: string } | null }) {
   return {
@@ -249,15 +244,41 @@ router.post("/timeline/:id/sign-hd", requirePermission("content", "approve"), as
 // PATCH /timeline/:id/image — upload bukti per-stage (planning/produksi/upload)
 router.patch("/timeline/:id/image", contentTimelineUpload.single("file"), async (req: Request, res: Response) => {
   const id = BigInt(req.params.id);
-  const stage = req.body.stage as keyof typeof STAGE_IMAGE_FIELD;
-  const field = STAGE_IMAGE_FIELD[stage];
-  if (!field) return res.status(400).json({ detail: "Stage tidak valid (planning/produksi/upload)" });
+  const field = contentTimelineEvidenceField(req.body.stage);
+  const uploadedPath = req.file?.path;
+
+  const discardUpload = () => {
+    if (!uploadedPath) return;
+    try {
+      fs.unlinkSync(uploadedPath);
+    } catch {
+      // File mungkin sudah tidak ada. Jangan menutupi respons validasi/API utama.
+    }
+  };
+
+  if (!field) {
+    discardUpload();
+    return res.status(400).json({ detail: "Stage tidak valid (planning/produksi/upload)" });
+  }
   if (!req.file) return res.status(400).json({ detail: "File wajib diisi" });
+
   const c = await prisma.contentTimeline.findUnique({ where: { id } });
-  if (!c) return res.status(404).json({ detail: "Timeline tidak ditemukan" });
+  if (!c) {
+    discardUpload();
+    return res.status(404).json({ detail: "Timeline tidak ditemukan" });
+  }
+
   const stored = `/storage/content-timeline/${req.file.filename}`;
-  await prisma.contentTimeline.update({ where: { id }, data: { [field]: stored } });
-  return res.json({ ok: true, [field]: stored });
+  try {
+    // Hanya field milik stage yang diminta yang boleh berubah. Bukti stage lain
+    // sengaja tidak ikut dikirim agar planning, produksi, dan upload tetap terpisah.
+    await prisma.contentTimeline.update({ where: { id }, data: { [field]: stored } });
+  } catch (error) {
+    discardUpload();
+    throw error;
+  }
+
+  return res.json({ ok: true, stage: req.body.stage, field, path: stored, [field]: stored });
 });
 
 // POST /timeline/:id/resubmit — resubmit after revision
